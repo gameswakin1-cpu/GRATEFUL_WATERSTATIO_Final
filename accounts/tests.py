@@ -11,6 +11,7 @@ from django.contrib.auth.hashers import check_password
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import HttpResponse
+from django.template.loader import get_template
 from django.test import RequestFactory, SimpleTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -561,6 +562,85 @@ class EmailVerificationRegistrationTests(SimpleTestCase):
         verification.save.assert_called_once_with()
         create_user.assert_not_called()
         login.assert_not_called()
+
+    def test_verification_modal_is_rendered_over_registration_form(self):
+        request = RequestFactory().get(reverse('email_verification'))
+        request.session = TestSession({
+            'pending_email': 'newcustomer@example.com',
+            'pending_registration': {
+                'username': 'newcustomer',
+                'email': 'newcustomer@example.com',
+                'password': 'hashed-password',
+            },
+        })
+
+        with patch.object(views, 'render', return_value=HttpResponse()) as render:
+            response = views.email_verification_view(request)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(render.call_args.args[1], 'accounts/register.html')
+        context = render.call_args.args[2]
+        self.assertTrue(context['show_verification_modal'])
+        self.assertEqual(context['verification_email'], 'newcustomer@example.com')
+        self.assertEqual(context['form'].initial['username'], 'newcustomer')
+        self.assertNotIn('password', context['form'].initial)
+
+    def test_registration_template_compiles_with_verification_modal(self):
+        template = get_template('accounts/register.html')
+
+        self.assertIsNotNone(template)
+
+    def test_back_to_edit_cancels_code_and_restores_safe_form_fields(self):
+        session = TestSession({
+            'pending_email': 'newcustomer@example.com',
+            'pending_registration': {
+                'username': 'newcustomer',
+                'email': 'newcustomer@example.com',
+                'first_name': 'New',
+                'last_name': 'Customer',
+                'phone_number': '09171234567',
+                'address': '12 Main St',
+                'default_latitude': '14.123456',
+                'default_longitude': '121.123456',
+                'password': 'hashed-password',
+            },
+        })
+        post_request = RequestFactory().post(
+            reverse('register'),
+            {'cancel_verification': '1'},
+        )
+        post_request.user = SimpleNamespace(is_authenticated=False)
+        post_request.session = session
+
+        with (
+            patch.object(views.EmailVerification.objects, 'filter') as filter_records,
+        ):
+            response = views.register_view(post_request)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response['Location'], reverse('register'))
+        filter_records.assert_called_once_with(
+            email='newcustomer@example.com',
+            is_verified=False,
+        )
+        filter_records.return_value.delete.assert_called_once_with()
+        self.assertNotIn('pending_email', session)
+        self.assertNotIn('pending_registration', session)
+
+        get_request = RequestFactory().get(reverse('register'))
+        get_request.user = SimpleNamespace(is_authenticated=False)
+        get_request.session = session
+        form = Mock()
+        with (
+            patch.object(views, 'EmailRegistrationForm', return_value=form) as form_class,
+            patch.object(views, 'render', return_value=HttpResponse()),
+        ):
+            views.register_view(get_request)
+
+        initial = form_class.call_args.kwargs['initial']
+        self.assertEqual(initial['email'], 'newcustomer@example.com')
+        self.assertEqual(initial['phone_number'], '09171234567')
+        self.assertNotIn('password', initial)
 
 
 class QuickSaleFormTests(SimpleTestCase):

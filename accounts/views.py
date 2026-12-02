@@ -29934,14 +29934,34 @@ def email_verification_view(request):
     """Show OTP verification page"""
 
     pending_email = request.session.get('pending_email')
+    pending_data = request.session.get('pending_registration')
 
-    if not pending_email:
+    if not pending_email or not isinstance(pending_data, dict):
 
         messages.error(request, 'No pending registration found. Please register first.')
 
         return redirect('register')
 
-    return render(request, 'accounts/email_verification.html', {'email': pending_email})
+    initial_fields = (
+        'username',
+        'email',
+        'first_name',
+        'last_name',
+        'phone_number',
+        'address',
+        'default_latitude',
+        'default_longitude',
+    )
+    form = EmailRegistrationForm(initial={
+        field: pending_data[field]
+        for field in initial_fields
+        if field in pending_data
+    })
+    return render(request, 'accounts/register.html', {
+        'form': form,
+        'show_verification_modal': True,
+        'verification_email': pending_email,
+    })
 
 
 
@@ -30272,6 +30292,44 @@ def register_view(request):
         return redirect('dashboard_redirect')
 
     if request.method == 'POST':
+        if request.POST.get('cancel_verification') == '1':
+            pending_email = request.session.get('pending_email')
+            pending_data = request.session.get('pending_registration')
+
+            if pending_email:
+                try:
+                    EmailVerification.objects.filter(
+                        email=pending_email,
+                        is_verified=False,
+                    ).delete()
+                except DatabaseError:
+                    logger.exception('Could not cancel pending email verification.')
+                    messages.error(
+                        request,
+                        'We could not return to registration right now. Please try again.',
+                    )
+                    return redirect('email_verification')
+
+            initial_fields = (
+                'username',
+                'email',
+                'first_name',
+                'last_name',
+                'phone_number',
+                'address',
+                'default_latitude',
+                'default_longitude',
+            )
+            request.session.pop('pending_email', None)
+            request.session.pop('pending_registration', None)
+            request.session['registration_form_initial'] = {
+                field: pending_data[field]
+                for field in initial_fields
+                if isinstance(pending_data, dict) and field in pending_data
+            }
+            return redirect('register')
+
+        request.session.pop('registration_form_initial', None)
 
         form = EmailRegistrationForm(request.POST)
 
@@ -30317,7 +30375,8 @@ def register_view(request):
 
     else:
 
-        form = EmailRegistrationForm()
+        initial = request.session.pop('registration_form_initial', None)
+        form = EmailRegistrationForm(initial=initial)
 
     
 

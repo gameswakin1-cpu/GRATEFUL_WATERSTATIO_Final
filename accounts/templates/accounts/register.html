@@ -537,6 +537,68 @@
                     </button>
                 </form>
 
+                {% if show_verification_modal %}
+                    <div class="verification-overlay">
+                        <section
+                            class="verification-modal"
+                            role="dialog"
+                            aria-modal="true"
+                            aria-labelledby="verificationTitle"
+                            aria-describedby="verificationDescription"
+                        >
+                            <form method="post" action="{% url 'register' %}" class="verification-back-form">
+                                {% csrf_token %}
+                                <input type="hidden" name="cancel_verification" value="1">
+                                <button type="submit" class="verification-back">
+                                    <i class="fas fa-arrow-left" aria-hidden="true"></i>
+                                    <span>Back to edit details</span>
+                                </button>
+                            </form>
+
+                            <div class="verification-icon" aria-hidden="true">
+                                <i class="fas fa-envelope-open-text"></i>
+                            </div>
+                            <p class="verification-eyebrow">One last step</p>
+                            <h2 id="verificationTitle">Verify your email</h2>
+                            <p class="verification-description" id="verificationDescription">
+                                Enter the 6-digit code we sent to
+                            </p>
+                            <div class="verification-email">{{ verification_email }}</div>
+
+                            <div
+                                class="verification-alert"
+                                id="verificationAlert"
+                                role="status"
+                                aria-live="polite"
+                            ></div>
+
+                            <div class="verification-code-group" aria-label="6-digit verification code">
+                                {% for digit in "123456" %}
+                                    <input
+                                        class="verification-code-input"
+                                        type="text"
+                                        inputmode="numeric"
+                                        pattern="[0-9]*"
+                                        maxlength="1"
+                                        aria-label="Code digit {{ forloop.counter }}"
+                                        {% if forloop.first %}autocomplete="one-time-code"{% endif %}
+                                    >
+                                {% endfor %}
+                            </div>
+
+                            <button type="button" class="verification-submit" id="verifyBtn">
+                                Verify and create account
+                            </button>
+
+                            <div class="verification-resend">
+                                <span>Didn't receive the email?</span>
+                                <button type="button" id="resendBtn">Resend code</button>
+                                <span id="resendTimer" aria-live="polite"></span>
+                            </div>
+                        </section>
+                    </div>
+                {% endif %}
+
                 <!-- Login Link -->
                 <div class="login-prompt">
                     <p>Already have an account? <a href="{% url 'login' %}">Sign in</a></p>
@@ -1073,6 +1135,175 @@
         }, 5000);
     </script>
 
+    {% if show_verification_modal %}
+        <script>
+            (() => {
+                const inputs = Array.from(document.querySelectorAll('.verification-code-input'));
+                const alertBox = document.getElementById('verificationAlert');
+                const verifyButton = document.getElementById('verifyBtn');
+                const resendButton = document.getElementById('resendBtn');
+                const resendTimer = document.getElementById('resendTimer');
+                const csrfField = document.querySelector(
+                    '.verification-back-form input[name="csrfmiddlewaretoken"]'
+                );
+                let verifying = false;
+                let resendCooldown = false;
+                let cooldownInterval;
+
+                document.body.classList.add('verification-open');
+                inputs[0].focus();
+
+                function showVerificationAlert(message, type) {
+                    alertBox.textContent = message;
+                    alertBox.className = `verification-alert is-${type}`;
+                }
+
+                function currentCode() {
+                    return inputs.map(input => input.value).join('');
+                }
+
+                function fillCode(startIndex, value) {
+                    const digits = value.replace(/\D/g, '').slice(0, inputs.length - startIndex);
+                    digits.split('').forEach((digit, offset) => {
+                        inputs[startIndex + offset].value = digit;
+                    });
+                    const nextInput = inputs.find(input => !input.value);
+                    if (nextInput) nextInput.focus();
+                    if (currentCode().length === inputs.length) verifyCode();
+                }
+
+                async function verifyCode() {
+                    if (verifying) return;
+                    const otp = currentCode();
+                    if (!/^\d{6}$/.test(otp)) {
+                        showVerificationAlert('Enter all six digits to continue.', 'error');
+                        return;
+                    }
+
+                    verifying = true;
+                    verifyButton.disabled = true;
+                    verifyButton.textContent = 'Checking code...';
+                    try {
+                        const response = await fetch("{% url 'verify_email' %}", {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'X-CSRFToken': csrfField.value,
+                            },
+                            body: JSON.stringify({ otp }),
+                        });
+                        const data = await response.json();
+                        if (!response.ok || !data.success) {
+                            showVerificationAlert(
+                                data.message || 'That code could not be verified. Try again.',
+                                'error'
+                            );
+                            inputs.forEach(input => { input.value = ''; });
+                            inputs[0].focus();
+                            return;
+                        }
+
+                        showVerificationAlert('Email verified. Your account is ready!', 'success');
+                        window.setTimeout(() => {
+                            window.location.assign(data.redirect_url);
+                        }, 700);
+                    } catch (error) {
+                        showVerificationAlert(
+                            'Could not verify the code. Check your connection and try again.',
+                            'error'
+                        );
+                    } finally {
+                        verifying = false;
+                        verifyButton.disabled = false;
+                        verifyButton.textContent = 'Verify and create account';
+                    }
+                }
+
+                function startResendCooldown() {
+                    resendCooldown = true;
+                    resendButton.disabled = true;
+                    let seconds = 30;
+                    resendTimer.textContent = `(${seconds}s)`;
+                    window.clearInterval(cooldownInterval);
+                    cooldownInterval = window.setInterval(() => {
+                        seconds -= 1;
+                        if (seconds <= 0) {
+                            window.clearInterval(cooldownInterval);
+                            resendTimer.textContent = '';
+                            resendCooldown = false;
+                            resendButton.disabled = false;
+                        } else {
+                            resendTimer.textContent = `(${seconds}s)`;
+                        }
+                    }, 1000);
+                }
+
+                async function resendCode() {
+                    if (resendCooldown) return;
+                    resendButton.disabled = true;
+                    resendButton.textContent = 'Sending...';
+                    try {
+                        const response = await fetch("{% url 'resend_otp' %}", {
+                            method: 'POST',
+                            headers: { 'X-CSRFToken': csrfField.value },
+                        });
+                        const data = await response.json();
+                        if (!response.ok || !data.success) {
+                            showVerificationAlert(
+                                data.message || 'Could not resend the code. Try again.',
+                                'error'
+                            );
+                            return;
+                        }
+                        showVerificationAlert('A new code has been sent to your email.', 'success');
+                        startResendCooldown();
+                        inputs.forEach(input => { input.value = ''; });
+                        inputs[0].focus();
+                    } catch (error) {
+                        showVerificationAlert(
+                            'Could not resend the code. Check your connection and try again.',
+                            'error'
+                        );
+                    } finally {
+                        resendButton.textContent = 'Resend code';
+                        if (!resendCooldown) resendButton.disabled = false;
+                    }
+                }
+
+                inputs.forEach((input, index) => {
+                    input.addEventListener('input', () => {
+                        fillCode(index, input.value);
+                    });
+                    input.addEventListener('paste', event => {
+                        const pasted = event.clipboardData.getData('text');
+                        if (pasted) {
+                            event.preventDefault();
+                            fillCode(index, pasted);
+                        }
+                    });
+                    input.addEventListener('keydown', event => {
+                        if (
+                            event.key === 'Backspace'
+                            && !input.value
+                            && inputs[index - 1]
+                        ) {
+                            inputs[index - 1].focus();
+                        }
+                        if (event.key === 'ArrowLeft' && inputs[index - 1]) {
+                            inputs[index - 1].focus();
+                        }
+                        if (event.key === 'ArrowRight' && inputs[index + 1]) {
+                            inputs[index + 1].focus();
+                        }
+                    });
+                });
+
+                verifyButton.addEventListener('click', verifyCode);
+                resendButton.addEventListener('click', resendCode);
+            })();
+        </script>
+    {% endif %}
+
     <style>
         /* ===== Talon Tres Custom Dropdown ===== */
         .tt-dropdown-wrap {
@@ -1316,6 +1547,209 @@
             background: #fef3c7;
             color: #92400e;
             border: 1px solid #fde68a;
+        }
+
+        body.verification-open {
+            overflow: hidden;
+        }
+        .verification-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 10000;
+            display: grid;
+            place-items: center;
+            padding: 1rem;
+            background: rgba(15, 23, 42, 0.62);
+            backdrop-filter: blur(8px);
+            animation: verification-fade-in 0.2s ease-out;
+        }
+        .verification-modal {
+            width: min(440px, 100%);
+            max-height: calc(100vh - 2rem);
+            overflow-y: auto;
+            padding: clamp(1.25rem, 5vw, 2rem);
+            border: 1px solid rgba(255, 255, 255, 0.75);
+            border-radius: 1.5rem;
+            background: #fff;
+            box-shadow: 0 28px 90px rgba(2, 6, 23, 0.32);
+            text-align: center;
+            animation: verification-pop-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+        .verification-back-form {
+            display: flex;
+            margin: 0 0 1.2rem;
+        }
+        .verification-back {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.55rem 0.75rem;
+            border: 0;
+            border-radius: 0.75rem;
+            background: #f1f5f9;
+            color: #475569;
+            font: inherit;
+            font-size: 0.82rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.18s, color 0.18s, transform 0.18s;
+        }
+        .verification-back:hover {
+            transform: translateX(-2px);
+            background: #e2e8f0;
+            color: #0f172a;
+        }
+        .verification-icon {
+            display: grid;
+            width: 3.75rem;
+            height: 3.75rem;
+            margin: 0 auto 0.85rem;
+            place-items: center;
+            border-radius: 1.2rem;
+            background: linear-gradient(135deg, #e0f2fe, #dbeafe);
+            color: #0284c7;
+            font-size: 1.45rem;
+        }
+        .verification-eyebrow {
+            margin: 0 0 0.35rem;
+            color: #0284c7;
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+        }
+        .verification-modal h2 {
+            margin: 0;
+            color: #0f172a;
+            font-size: clamp(1.35rem, 4vw, 1.65rem);
+            font-weight: 750;
+        }
+        .verification-description {
+            margin: 0.6rem 0 0.4rem;
+            color: #64748b;
+            font-size: 0.92rem;
+            line-height: 1.5;
+        }
+        .verification-email {
+            overflow-wrap: anywhere;
+            margin: 0 auto 1.1rem;
+            color: #0369a1;
+            font-size: 0.9rem;
+            font-weight: 650;
+        }
+        .verification-alert {
+            display: none;
+            margin: 0 0 0.8rem;
+            padding: 0.7rem 0.85rem;
+            border-radius: 0.8rem;
+            font-size: 0.82rem;
+            line-height: 1.4;
+        }
+        .verification-alert.is-error,
+        .verification-alert.is-success {
+            display: block;
+        }
+        .verification-alert.is-error {
+            border: 1px solid #fecaca;
+            background: #fef2f2;
+            color: #b91c1c;
+        }
+        .verification-alert.is-success {
+            border: 1px solid #a7f3d0;
+            background: #ecfdf5;
+            color: #047857;
+        }
+        .verification-code-group {
+            display: flex;
+            justify-content: center;
+            gap: clamp(0.35rem, 2vw, 0.65rem);
+            margin: 1.25rem 0 1rem;
+        }
+        .verification-code-input {
+            width: clamp(2.25rem, 11vw, 3.1rem);
+            height: clamp(2.8rem, 14vw, 3.5rem);
+            padding: 0;
+            border: 1.5px solid #dbe3ee;
+            border-radius: 0.85rem;
+            background: #f8fafc;
+            color: #0f172a;
+            font: inherit;
+            font-size: 1.35rem;
+            font-weight: 700;
+            text-align: center;
+            transition: border-color 0.18s, box-shadow 0.18s, background 0.18s;
+        }
+        .verification-code-input:focus {
+            outline: 0;
+            border-color: #0ea5e9;
+            background: #fff;
+            box-shadow: 0 0 0 4px rgba(14, 165, 233, 0.14);
+        }
+        .verification-submit {
+            width: 100%;
+            min-height: 3.1rem;
+            border: 0;
+            border-radius: 0.9rem;
+            background: linear-gradient(135deg, #0ea5e9, #2563eb);
+            color: #fff;
+            font: inherit;
+            font-size: 0.95rem;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 8px 18px rgba(37, 99, 235, 0.2);
+            transition: transform 0.18s, box-shadow 0.18s, opacity 0.18s;
+        }
+        .verification-submit:hover:not(:disabled) {
+            transform: translateY(-1px);
+            box-shadow: 0 12px 24px rgba(37, 99, 235, 0.25);
+        }
+        .verification-submit:disabled {
+            opacity: 0.65;
+            cursor: wait;
+        }
+        .verification-resend {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+            gap: 0.3rem;
+            margin-top: 1rem;
+            color: #64748b;
+            font-size: 0.82rem;
+        }
+        .verification-resend button {
+            padding: 0.2rem;
+            border: 0;
+            background: transparent;
+            color: #0284c7;
+            font: inherit;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .verification-resend button:hover:not(:disabled) {
+            color: #1d4ed8;
+            text-decoration: underline;
+        }
+        .verification-resend button:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+        }
+        #resendTimer {
+            color: #94a3b8;
+        }
+        @keyframes verification-fade-in {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        @keyframes verification-pop-in {
+            from { opacity: 0; transform: translateY(12px) scale(0.98); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .verification-overlay,
+            .verification-modal {
+                animation: none;
+            }
         }
     </style>
 </body>
