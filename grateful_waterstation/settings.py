@@ -24,6 +24,13 @@ ALLOWED_HOSTS = [
     for host in value.split(',')
     if host.strip()
 ]
+for vercel_host in (
+    os.environ.get('VERCEL_PROJECT_PRODUCTION_URL', ''),
+    os.environ.get('VERCEL_URL', ''),
+):
+    vercel_host = vercel_host.strip()
+    if vercel_host and vercel_host not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(vercel_host)
 if not ALLOWED_HOSTS:
     ALLOWED_HOSTS = [
         '127.0.0.1',
@@ -37,7 +44,10 @@ if not ALLOWED_HOSTS:
 WIFI_CREDENTIALS_BASE_URL = os.environ.get('WIFI_CREDENTIALS_BASE_URL', '').strip().rstrip('/')
 
 # Enable only when requests reach Django through a trusted HTTPS reverse proxy.
-TRUST_PROXY_HEADERS = os.environ.get('TRUST_PROXY_HEADERS') == '1'
+TRUST_PROXY_HEADERS = (
+    os.environ.get('TRUST_PROXY_HEADERS') == '1'
+    or bool(os.environ.get('VERCEL'))
+)
 USE_X_FORWARDED_HOST = TRUST_PROXY_HEADERS
 SECURE_PROXY_SSL_HEADER = (
     ('HTTP_X_FORWARDED_PROTO', 'https')
