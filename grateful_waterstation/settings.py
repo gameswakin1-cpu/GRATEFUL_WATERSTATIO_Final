@@ -31,6 +31,10 @@ for vercel_host in (
     vercel_host = vercel_host.strip()
     if vercel_host and vercel_host not in ALLOWED_HOSTS:
         ALLOWED_HOSTS.append(vercel_host)
+
+PRODUCTION_VERCEL_HOST = 'grateful-waterstation-final.vercel.app'
+if PRODUCTION_VERCEL_HOST not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(PRODUCTION_VERCEL_HOST)
 if not ALLOWED_HOSTS:
     ALLOWED_HOSTS = [
         '127.0.0.1',
