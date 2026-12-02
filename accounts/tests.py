@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, patch
 
 from django.contrib.auth.models import User
+from django.contrib.auth.hashers import check_password
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import HttpResponse
@@ -373,8 +374,13 @@ class EmailRegistrationLocationTests(SimpleTestCase):
             form.fields['default_longitude'].clean('-181')
 
 
-class ImmediateCustomerRegistrationTests(SimpleTestCase):
-    def test_registration_creates_customer_without_email_verification(self):
+class TestSession(dict):
+    def set_expiry(self, value):
+        self.expiry = value
+
+
+class EmailVerificationRegistrationTests(SimpleTestCase):
+    def test_registration_sends_code_without_creating_user(self):
         registration_form = Mock()
         registration_form.is_valid.return_value = True
         registration_form.cleaned_data = {
@@ -388,46 +394,173 @@ class ImmediateCustomerRegistrationTests(SimpleTestCase):
             'default_longitude': Decimal('121.123456'),
             'password1': 'customer-password-123',
         }
-        user = SimpleNamespace()
-        profile = SimpleNamespace(save=Mock())
+        registration_form.save_to_session.side_effect = lambda request: request.session.update({
+            'pending_registration': {'username': 'newcustomer', 'password': 'hashed-password'}
+        })
         request = RequestFactory().post(reverse('register'))
         request.user = SimpleNamespace(is_authenticated=False)
+        request.session = TestSession()
+        verification = SimpleNamespace(verification_code='123456')
 
         with (
             patch.object(views, 'EmailRegistrationForm', return_value=registration_form),
-            patch.object(views.transaction, 'atomic', return_value=nullcontext()),
-            patch.object(views.User.objects, 'create_user', return_value=user) as create_user,
             patch.object(
-                views.UserProfile.objects, 'get_or_create', return_value=(profile, False)
-            ),
-            patch.object(views.Consumer.objects, 'get_or_create') as get_consumer,
-            patch.object(views, 'send_verification_email') as send_email,
+                views.EmailVerification,
+                'create_for_email',
+                return_value=verification,
+            ) as create_verification,
+            patch.object(views, 'send_verification_email', return_value=True) as send_email,
+            patch.object(views.User.objects, 'create') as create_user,
             patch.object(views, 'login') as login,
             patch.object(views.messages, 'success'),
         ):
             response = views.register_view(request)
 
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response['Location'], reverse('customer_dashboard'))
-        self.assertIs(user.profile, profile)
+        self.assertEqual(response['Location'], reverse('email_verification'))
+        create_verification.assert_called_once_with('newcustomer@example.com')
+        send_email.assert_called_once_with('newcustomer@example.com', '123456')
+        create_user.assert_not_called()
+        login.assert_not_called()
+        self.assertEqual(request.session['pending_email'], 'newcustomer@example.com')
+        self.assertEqual(request.session.expiry, 900)
+
+    def test_registration_does_not_continue_if_verification_email_fails(self):
+        registration_form = Mock()
+        registration_form.is_valid.return_value = True
+        registration_form.cleaned_data = {'email': 'newcustomer@example.com'}
+        verification = SimpleNamespace(
+            verification_code='123456',
+            delete=Mock(),
+        )
+        request = RequestFactory().post(reverse('register'))
+        request.user = SimpleNamespace(is_authenticated=False)
+        request.session = TestSession()
+
+        with (
+            patch.object(views, 'EmailRegistrationForm', return_value=registration_form),
+            patch.object(
+                views.EmailVerification,
+                'create_for_email',
+                return_value=verification,
+            ),
+            patch.object(views, 'send_verification_email', return_value=False),
+            patch.object(views.messages, 'success'),
+            patch.object(views, 'render', return_value=HttpResponse()),
+        ):
+            response = views.register_view(request)
+
+        self.assertEqual(response.status_code, 200)
+        verification.delete.assert_called_once_with()
+        self.assertNotIn('pending_email', request.session)
+        self.assertNotIn('pending_registration', request.session)
+
+    def test_registration_session_stores_a_hash_not_the_password(self):
+        password = 'customer-password-123'
+        form = EmailRegistrationForm()
+        form.cleaned_data = {
+            'username': 'newcustomer',
+            'email': 'newcustomer@example.com',
+            'first_name': 'New',
+            'last_name': 'Customer',
+            'phone_number': '09171234567',
+            'address': '12 Main St, Las Piñas City',
+            'default_latitude': None,
+            'default_longitude': None,
+            'password1': password,
+        }
+        session = TestSession()
+        form.save_to_session(SimpleNamespace(session=session))
+
+        stored_password = session['pending_registration']['password']
+        self.assertNotEqual(stored_password, password)
+        self.assertTrue(check_password(password, stored_password))
+
+    def test_account_is_created_and_logged_in_only_after_code_verifies(self):
+        verification = Mock()
+        verification.is_expired.return_value = False
+        verification.verification_code = '123456'
+        profile = Mock()
+        user = SimpleNamespace(profile=profile, username='newcustomer')
+        request = RequestFactory().post(
+            reverse('verify_email'),
+            data=json.dumps({'otp': '123456'}),
+            content_type='application/json',
+        )
+        request.session = TestSession({
+            'pending_email': 'newcustomer@example.com',
+            'pending_registration': {
+                'username': 'newcustomer',
+                'email': 'newcustomer@example.com',
+                'first_name': 'New',
+                'last_name': 'Customer',
+                'phone_number': '09171234567',
+                'address': '12 Main St, Las Piñas City',
+                'default_latitude': '14.123456',
+                'default_longitude': '121.123456',
+                'password': 'encoded-password',
+            },
+        })
+
+        with (
+            patch.object(views.EmailVerification.objects, 'get', return_value=verification),
+            patch.object(views.User.objects, 'filter') as filter_users,
+            patch.object(views.User.objects, 'create', return_value=user) as create_user,
+            patch.object(views.Consumer.objects, 'get_or_create') as create_consumer,
+            patch.object(views.transaction, 'atomic', return_value=nullcontext()),
+            patch.object(views, 'login') as login,
+        ):
+            filter_users.return_value.exists.return_value = False
+            response = views.verify_email_otp(request)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(json.loads(response.content)['success'])
+        verification.save.assert_called_once_with()
         create_user.assert_called_once_with(
             username='newcustomer',
             email='newcustomer@example.com',
-            password='customer-password-123',
             first_name='New',
             last_name='Customer',
+            password='encoded-password',
         )
-        self.assertEqual(profile.role, 'customer')
         self.assertEqual(profile.phone_number, '09171234567')
         self.assertEqual(profile.address, '12 Main St, Las Piñas City')
-        self.assertEqual(profile.default_latitude, Decimal('14.123456'))
-        self.assertEqual(profile.default_longitude, Decimal('121.123456'))
-        profile.save.assert_called_once_with()
-        get_consumer.assert_called_once_with(user=user)
-        send_email.assert_not_called()
+        create_consumer.assert_called_once_with(user=user)
         login.assert_called_once_with(
             request, user, backend='django.contrib.auth.backends.ModelBackend'
         )
+        self.assertNotIn('pending_email', request.session)
+
+    def test_wrong_code_does_not_create_or_log_in_account(self):
+        verification = Mock()
+        verification.is_expired.return_value = False
+        verification.verification_code = '123456'
+        verification.attempts = 0
+        request = RequestFactory().post(
+            reverse('verify_email'),
+            data=json.dumps({'otp': '000000'}),
+            content_type='application/json',
+        )
+        request.session = TestSession({
+            'pending_email': 'newcustomer@example.com',
+            'pending_registration': {
+                'username': 'newcustomer',
+                'email': 'newcustomer@example.com',
+            },
+        })
+
+        with (
+            patch.object(views.EmailVerification.objects, 'get', return_value=verification),
+            patch.object(views.User.objects, 'create') as create_user,
+            patch.object(views, 'login') as login,
+        ):
+            response = views.verify_email_otp(request)
+
+        self.assertFalse(json.loads(response.content)['success'])
+        self.assertEqual(verification.attempts, 1)
+        verification.save.assert_called_once_with()
+        create_user.assert_not_called()
+        login.assert_not_called()
 
 
 class QuickSaleFormTests(SimpleTestCase):

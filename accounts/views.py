@@ -29961,17 +29961,26 @@ def verify_email_otp(request):
 
     """Verify OTP and create user account"""
 
-    print("[DEBUG] verify_email_otp called")
-
-    
-
     try:
 
         # Parse JSON data
-
         data = json.loads(request.body)
-
-        otp = data.get('otp', '').strip()
+        if not isinstance(data, dict):
+            return JsonResponse({
+                'success': False,
+                'message': 'Invalid request format.',
+            }, status=400)
+        otp = data.get('otp')
+        if (
+            not isinstance(otp, str)
+            or len(otp) != 6
+            or not otp.isascii()
+            or not otp.isdigit()
+        ):
+            return JsonResponse({
+                'success': False,
+                'message': 'Enter the 6-digit verification code.',
+            }, status=400)
 
         
         
@@ -29983,15 +29992,13 @@ def verify_email_otp(request):
 
         
 
-        print(f"[DEBUG] Pending email: {pending_email}")
-
-        print(f"[DEBUG] Pending data exists: {pending_data is not None}")
-
-        
-
         # Validate session data
 
-        if not pending_email or not pending_data:
+        if (
+            not pending_email
+            or not isinstance(pending_data, dict)
+            or pending_data.get('email') != pending_email
+        ):
 
             return JsonResponse({
 
@@ -30016,8 +30023,6 @@ def verify_email_otp(request):
             )
         except EmailVerification.DoesNotExist:
 
-            print(f"[DEBUG] No verification record found for {pending_email}")
-
             return JsonResponse({
 
                 'success': False, 
@@ -30031,8 +30036,6 @@ def verify_email_otp(request):
         # Check if expired
 
         if verification.is_expired():
-
-            print(f"[DEBUG] Code expired")
 
             verification.delete()
 
@@ -30056,8 +30059,6 @@ def verify_email_otp(request):
 
             remaining = 5 - verification.attempts
 
-            print(f"[DEBUG] Wrong code. Attempts: {verification.attempts}")
-
             if remaining <= 0:
 
                 verification.delete()
@@ -30080,15 +30081,7 @@ def verify_email_otp(request):
 
         
 
-        print(f"[DEBUG] Code verified successfully!")
-
-        
-
         # Code is correct - create user account
-
-        from django.contrib.auth.hashers import make_password
-
-        
 
         # Check if user already exists
 
@@ -30104,7 +30097,7 @@ def verify_email_otp(request):
 
         
 
-        if User.objects.filter(email=pending_data['email']).exists():
+        if User.objects.filter(email__iexact=pending_data['email']).exists():
 
             return JsonResponse({
 
@@ -30116,62 +30109,31 @@ def verify_email_otp(request):
 
         
 
-        # Create user - FIXED INDENTATION
+        with transaction.atomic():
+            user = User.objects.create(
+                username=pending_data['username'],
+                email=pending_data['email'],
+                first_name=pending_data['first_name'],
+                last_name=pending_data['last_name'],
+                password=pending_data['password'],
+            )
 
-        user = User.objects.create(
+            try:
+                profile = user.profile
+            except UserProfile.DoesNotExist:
+                profile = UserProfile.objects.create(user=user)
 
-            username=pending_data['username'],
+            profile.phone_number = pending_data['phone_number']
+            profile.address = pending_data['address']
+            profile.role = 'customer'
+            profile.default_latitude = pending_data.get('default_latitude')
+            profile.default_longitude = pending_data.get('default_longitude')
+            profile.save()
 
-            email=pending_data['email'],
+            Consumer.objects.get_or_create(user=user)
 
-            first_name=pending_data['first_name'],
-
-            last_name=pending_data['last_name'],
-
-            password=make_password(pending_data['password'])
-
-        )
-
-        print(f"[DEBUG] User created: {user.username}")
-
-        
-
-        # Create or update profile (signal may have already created it)
-
-        try:
-
-            profile = user.profile
-
-        except UserProfile.DoesNotExist:
-
-            profile = UserProfile.objects.create(user=user)
-
-        
-
-        profile.phone_number = pending_data['phone_number']
-        profile.address = pending_data['address']
-        profile.role = 'customer'
-        profile.default_latitude = pending_data.get('default_latitude')
-        profile.default_longitude = pending_data.get('default_longitude')
-        profile.save()
-
-        print(f"[DEBUG] Profile updated for: {user.username}")
-
-        
-
-        # Create Consumer record
-
-        Consumer.objects.get_or_create(user=user)
-
-        print(f"[DEBUG] Consumer created for: {user.username}")
-
-        
-
-        # Mark as verified and clean up
-
-        verification.is_verified = True
-
-        verification.save()
+            verification.is_verified = True
+            verification.save()
 
         
 
@@ -30185,13 +30147,7 @@ def verify_email_otp(request):
 
         # Login user with backend specified
 
-        from django.contrib.auth import login
-
         login(request, user, backend='django.contrib.auth.backends.ModelBackend')
-
-        print(f"[DEBUG] User logged in: {user.username}")
-
-        
 
         return JsonResponse({
 
@@ -30205,10 +30161,7 @@ def verify_email_otp(request):
 
         
 
-    except json.JSONDecodeError as e:
-
-        print(f"[ERROR] JSON decode error: {e}")
-
+    except json.JSONDecodeError:
         return JsonResponse({
 
             'success': False, 
@@ -30217,21 +30170,15 @@ def verify_email_otp(request):
 
         })
 
-    except Exception as e:
-
-        print(f"[ERROR] Verification error: {str(e)}")
-
-        import traceback
-
-        traceback.print_exc()
-
+    except DatabaseError:
+        logger.exception('Email verification failed.')
         return JsonResponse({
 
             'success': False, 
 
-            'message': f'An error occurred: {str(e)}'
+            'message': 'We could not verify your email right now. Please try again.'
 
-        })
+        }, status=500)
 
 
 
@@ -30300,10 +30247,8 @@ def resend_verification_otp(request):
 
             })
 
-    except Exception as e:
-
-        print(f"[ERROR] Resend error: {str(e)}")
-
+    except DatabaseError:
+        logger.exception('Could not resend an email verification code.')
         return JsonResponse({
 
             'success': False, 
@@ -30316,19 +30261,15 @@ def resend_verification_otp(request):
 
 
 
-# Customer registration without email verification.
+# Customer registration with email verification.
 
 def register_view(request):
 
-    """Create and sign in a customer without email verification."""
+    """Send an email verification code before creating a customer account."""
 
     if request.user.is_authenticated:
 
         return redirect('dashboard_redirect')
-
-    print("[DEBUG] register_view called")
-
-    
 
     if request.method == 'POST':
 
@@ -30337,37 +30278,36 @@ def register_view(request):
         if form.is_valid():
             data = form.cleaned_data
             try:
-                with transaction.atomic():
-                    user = User.objects.create_user(
-                        username=data['username'],
-                        email=data['email'],
-                        password=data['password1'],
-                        first_name=data['first_name'],
-                        last_name=data['last_name'],
-                    )
-                    profile, _ = UserProfile.objects.get_or_create(user=user)
-                    user.profile = profile
-                    profile.phone_number = data['phone_number']
-                    profile.address = data['address']
-                    profile.role = 'customer'
-                    profile.default_latitude = data.get('default_latitude')
-                    profile.default_longitude = data.get('default_longitude')
-                    profile.save()
-                    Consumer.objects.get_or_create(user=user)
-            except IntegrityError:
+                verification = EmailVerification.create_for_email(data['email'])
+            except DatabaseError:
+                logger.exception('Could not create an email verification record.')
                 form.add_error(
                     None,
-                    'That username or email is already in use. Please choose another or sign in.',
+                    'We could not start email verification right now. Please try again.',
                 )
                 return render(request, 'accounts/register.html', {'form': form})
 
-            login(request, user, backend='django.contrib.auth.backends.ModelBackend')
-            messages.success(request, 'Account created successfully.')
-            return redirect('customer_dashboard')
+            if not send_verification_email(
+                data['email'],
+                verification.verification_code,
+            ):
+                verification.delete()
+                form.add_error(
+                    None,
+                    'We could not send a verification code. Please try again later.',
+                )
+                return render(request, 'accounts/register.html', {'form': form})
+
+            form.save_to_session(request)
+            request.session['pending_email'] = data['email']
+            request.session.set_expiry(900)
+            messages.success(
+                request,
+                f'We sent a verification code to {data["email"]}.',
+            )
+            return redirect('email_verification')
 
         else:
-
-            print(f"[DEBUG] Form errors: {form.errors}")
 
             for field, errors in form.errors.items():
 

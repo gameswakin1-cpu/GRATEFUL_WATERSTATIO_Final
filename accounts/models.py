@@ -5,6 +5,7 @@ from django.dispatch import receiver
 from django.core.validators import MinValueValidator
 from django.utils import timezone
 import random
+import secrets
 import string
 from decimal import Decimal
 import uuid
@@ -772,7 +773,7 @@ class EmailVerification(models.Model):
     @staticmethod
     def generate_code():
         """Generate a random 6-digit code"""
-        return ''.join(random.choices(string.digits, k=6))
+        return ''.join(secrets.choice(string.digits) for _ in range(6))
     
     @staticmethod
     def create_for_email(email):

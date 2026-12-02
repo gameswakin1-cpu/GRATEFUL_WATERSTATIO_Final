@@ -1,6 +1,7 @@
 from django import forms
 from django.contrib.auth.forms import UserCreationForm, AuthenticationForm
 from django.contrib.auth.models import User
+from django.contrib.auth.hashers import make_password
 from .models import UserProfile, Order, Message, Product, Sale, Category, MaintenanceTask, MaintenanceReport
 from django.core.validators import RegexValidator
 
@@ -213,8 +214,8 @@ class EmailRegistrationForm(forms.Form):
     )
     
     def clean_email(self):
-        email = self.cleaned_data.get('email')
-        if User.objects.filter(email=email).exists():
+        email = self.cleaned_data.get('email').strip()
+        if User.objects.filter(email__iexact=email).exists():
             raise forms.ValidationError('A user with this email already exists. Please login instead.')
         return email
     
@@ -259,7 +260,7 @@ class EmailRegistrationForm(forms.Form):
                 str(self.cleaned_data['default_longitude'])
                 if self.cleaned_data.get('default_longitude') is not None else None
             ),
-            'password': self.cleaned_data['password1'],
+            'password': make_password(self.cleaned_data['password1']),
         }
 
 
