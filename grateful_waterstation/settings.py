@@ -32,7 +32,7 @@ for vercel_host in (
     if vercel_host and vercel_host not in ALLOWED_HOSTS:
         ALLOWED_HOSTS.append(vercel_host)
 
-PRODUCTION_VERCEL_HOST = 'grateful-waterstation-final.vercel.app'
+PRODUCTION_VERCEL_HOST = 'grateful-waterstatio-final.vercel.app'
 if PRODUCTION_VERCEL_HOST not in ALLOWED_HOSTS:
     ALLOWED_HOSTS.append(PRODUCTION_VERCEL_HOST)
 if not ALLOWED_HOSTS:
