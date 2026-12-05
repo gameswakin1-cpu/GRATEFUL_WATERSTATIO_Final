@@ -57,6 +57,15 @@ SERVICE_AREA_BOUNDARY = (
     (14.410, 120.940),
 )
 
+MAX_PRODUCT_QUANTITY_PER_ORDER = 99
+
+
+def _is_valid_customer_order_quantity(product, quantity):
+    return (
+        1 <= quantity <= MAX_PRODUCT_QUANTITY_PER_ORDER
+        and (product.product_type != 'gallon' or quantity <= product.stock_quantity)
+    )
+
 
 def is_within_service_area(latitude, longitude):
     inside = False
@@ -9903,14 +9912,6 @@ def private_media(request, path):
 
 
 
-
-
-
-
-
-
-
-
 def customer_place_order(request):
 
 
@@ -10449,14 +10450,21 @@ def customer_place_order(request):
 
     subtotal = Decimal('0.00')
     priced_cart_items = []
+    quantities_by_product = {}
     for item in cart_items:
         product = get_object_or_404(Product, id=item['id'])
         quantity = int(item['quantity'])
-        if quantity < 1 or (
-            product.product_type == 'gallon' and quantity > product.stock_quantity
-        ):
-            messages.error(request, f'Invalid quantity for {product.name}.')
+        total_quantity = quantities_by_product.get(product.id, 0) + quantity
+        if quantity < 1 or not _is_valid_customer_order_quantity(product, total_quantity):
+            message = (
+                f'You can order a maximum of {MAX_PRODUCT_QUANTITY_PER_ORDER} '
+                f'units of {product.name}.'
+                if total_quantity > MAX_PRODUCT_QUANTITY_PER_ORDER
+                else f'Invalid quantity for {product.name}.'
+            )
+            messages.error(request, message)
             return redirect('customer_order')
+        quantities_by_product[product.id] = total_quantity
         subtotal += product.price * quantity
         priced_cart_items.append((product, quantity))
 
@@ -21227,69 +21235,38 @@ def create_sale(request):
 
                 # Calculate totals
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
                 subtotal = Decimal('0')
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+                validated_cart = []
+                quantities_by_product = {}
                 for item in cart:
+                    if not isinstance(item, dict):
+                        messages.error(request, 'Invalid cart data!')
+                        return redirect('create_sale')
+                    try:
+                        product_id = int(item['product_id'])
+                        quantity = int(item['quantity'])
+                    except (KeyError, TypeError, ValueError):
+                        messages.error(request, 'Invalid cart data!')
+                        return redirect('create_sale')
 
+                    total_quantity = quantities_by_product.get(product_id, 0) + quantity
+                    if quantity < 1 or total_quantity > MAX_PRODUCT_QUANTITY_PER_ORDER:
+                        messages.error(
+                            request,
+                            f'You can sell a maximum of {MAX_PRODUCT_QUANTITY_PER_ORDER} '
+                            f'units of each product.',
+                        )
+                        return redirect('create_sale')
 
+                    try:
+                        product = Product.objects.get(id=product_id)
+                    except Product.DoesNotExist:
+                        messages.error(request, 'Invalid product in cart!')
+                        return redirect('create_sale')
 
-
-
-
-
-
-
-
-
-
-
-
-
-                    product = Product.objects.get(id=item['product_id'])
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-                    subtotal += Decimal(item['quantity']) * product.price
+                    quantities_by_product[product_id] = total_quantity
+                    validated_cart.append((product, quantity))
+                    subtotal += Decimal(quantity) * product.price
 
 
 
@@ -22114,70 +22091,7 @@ def create_sale(request):
 
 
 
-                for item in cart:
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-                    product = Product.objects.get(id=item['product_id'])
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-                    quantity = int(item['quantity'])
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+                for product, quantity in validated_cart:
                     SaleItem.objects.create(
 
 

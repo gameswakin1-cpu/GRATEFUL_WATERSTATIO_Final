@@ -717,6 +717,46 @@ class QuickSaleFormTests(SimpleTestCase):
         self.assertTrue(form.is_valid(), form.errors)
 
 
+class SaleQuantityLimitTests(SimpleTestCase):
+    def test_quick_sale_rejects_duplicate_lines_over_99_for_one_product(self):
+        request = RequestFactory().post(
+            reverse('create_sale'),
+            {
+                'cart_data': json.dumps([
+                    {'product_id': 1, 'quantity': 50},
+                    {'product_id': 1, 'quantity': 50},
+                ]),
+                'customer': 'walkin',
+                'amount_paid': '1000',
+            },
+        )
+        request.user = SimpleNamespace(
+            is_authenticated=True,
+            profile=SimpleNamespace(role='staff'),
+        )
+        sale_form = Mock()
+        sale_form.is_valid.return_value = True
+        product = SimpleNamespace(id=1, price=Decimal('10.00'))
+
+        with (
+            patch.object(views, 'SaleForm', return_value=sale_form),
+            patch.object(views.transaction, 'atomic', return_value=nullcontext()),
+            patch.object(views.Product.objects, 'get', return_value=product),
+            patch.object(views.messages, 'error') as add_error,
+            patch.object(views.SaleItem.objects, 'create') as create_sale_item,
+        ):
+            response = views.create_sale(request)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response['Location'], reverse('create_sale'))
+        add_error.assert_called_once_with(
+            request,
+            'You can sell a maximum of 99 units of each product.',
+        )
+        sale_form.save.assert_not_called()
+        create_sale_item.assert_not_called()
+
+
 class WifiConfigurationTests(SimpleTestCase):
     def render_configuration(self, config):
         request = RequestFactory().get(
@@ -1241,6 +1281,63 @@ class DeliveryFeeDistanceTests(SimpleTestCase):
         self.assertEqual(fee, Decimal('20.00'))
         self.assertEqual(distance_km, Decimal('0.20'))
         self.assertFalse(requires_approval)
+
+
+class CustomerOrderQuantityLimitTests(SimpleTestCase):
+    def test_customer_product_quantity_limit_is_99(self):
+        refill = SimpleNamespace(product_type='refill', stock_quantity=0)
+        gallon = SimpleNamespace(product_type='gallon', stock_quantity=99)
+
+        self.assertTrue(views._is_valid_customer_order_quantity(refill, 99))
+        self.assertFalse(views._is_valid_customer_order_quantity(refill, 100))
+        self.assertTrue(views._is_valid_customer_order_quantity(gallon, 99))
+        self.assertFalse(views._is_valid_customer_order_quantity(
+            SimpleNamespace(product_type='gallon', stock_quantity=98),
+            99,
+        ))
+
+    def test_customer_order_rejects_over_99_units_server_side(self):
+        request = RequestFactory().post(
+            reverse('customer_place_order'),
+            {
+                'cart_items': json.dumps([
+                    {'id': 1, 'quantity': 50},
+                    {'id': 1, 'quantity': 50},
+                ]),
+                'delivery_address': 'Customer delivery address',
+            },
+        )
+        request.user = SimpleNamespace(
+            is_authenticated=True,
+            profile=SimpleNamespace(
+                role='customer',
+                address='',
+                default_latitude=None,
+                default_longitude=None,
+            ),
+        )
+        product = SimpleNamespace(
+            id=1,
+            name='Water Refill',
+            product_type='refill',
+            stock_quantity=0,
+            price=Decimal('10.00'),
+        )
+
+        with (
+            patch.object(views, 'get_object_or_404', return_value=product),
+            patch.object(views.messages, 'error') as add_error,
+            patch.object(views.StationAvailability.objects, 'get_or_create') as get_availability,
+        ):
+            response = views.customer_place_order(request)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response['Location'], reverse('customer_order'))
+        add_error.assert_called_once_with(
+            request,
+            'You can order a maximum of 99 units of Water Refill.',
+        )
+        get_availability.assert_not_called()
 
 
 class BuyTenGetOnePromotionTests(SimpleTestCase):
