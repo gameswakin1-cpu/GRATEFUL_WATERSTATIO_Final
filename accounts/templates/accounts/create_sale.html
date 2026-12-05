@@ -45,6 +45,9 @@
         .cart-item-quantity button:hover:not(:disabled) { background: var(--blue-600); }
         .cart-item-quantity button:disabled { background: var(--text-muted); cursor: not-allowed; }
         .cart-item-quantity input { width: 35px; text-align: center; padding: .2rem; border: 1.5px solid var(--border); border-radius: 4px; font-size: .8rem; }
+        .cart-item-quantity input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+        .cart-item-quantity input[type="number"]::-webkit-inner-spin-button,
+        .cart-item-quantity input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
         .cart-quantity-notice { display: none; color: #dc2626; font-size: .75rem; margin: .25rem 0 .5rem; }
         .cart-quantity-notice.is-visible { display: block; }
         .btn-remove-item { background: none; border: none; color: var(--danger); cursor: pointer; font-size: 1rem; margin-left: .3rem; }

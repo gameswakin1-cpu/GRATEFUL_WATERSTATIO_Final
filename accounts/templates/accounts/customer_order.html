@@ -415,6 +415,17 @@
             color: var(--gray-700);
         }
 
+        .cart-item-quantity input[type="number"] {
+            -moz-appearance: textfield;
+            appearance: textfield;
+        }
+
+        .cart-item-quantity input[type="number"]::-webkit-inner-spin-button,
+        .cart-item-quantity input[type="number"]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+
         .cart-quantity-notice {
             display: none;
             color: #dc2626;
