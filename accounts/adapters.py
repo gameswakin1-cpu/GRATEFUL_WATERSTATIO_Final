@@ -90,33 +90,17 @@ class CustomSocialAccountAdapter(DefaultSocialAccountAdapter):
             profile.role = 'customer'
             profile.save()
 
-        if form is not None:
-            cleaned_data = getattr(form, 'cleaned_data', {})
-            profile.phone_number = cleaned_data.get('phone_number', '')
-            profile.address = cleaned_data.get('address', '')
-            profile.default_latitude = cleaned_data.get('default_latitude')
-            profile.default_longitude = cleaned_data.get('default_longitude')
-            profile.save(update_fields=[
-                'phone_number',
-                'address',
-                'default_latitude',
-                'default_longitude',
-            ])
-
         if sociallogin.account.provider == 'google':
             Consumer.objects.get_or_create(user=user)
-            if form is None:
-                request.session['google_profile_completion_user_id'] = user.pk
-            else:
-                request.session.pop('google_profile_completion_user_id', None)
+            request.session['google_profile_completion_user_id'] = user.pk
         
         return user
 
     def is_auto_signup_allowed(self, request, sociallogin):
         """
-        Require the Google signup form so customer contact and location are collected.
+        Create the Google account immediately, then collect customer details on the dashboard.
         """
-        return False
+        return True
 
     def populate_user(self, request, sociallogin, data):
         """
