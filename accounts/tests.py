@@ -20,7 +20,7 @@ from PIL import Image
 from allauth.core.exceptions import ImmediateHttpResponse
 from allauth.socialaccount.providers.google.views import GoogleOAuth2Adapter
 
-from .adapters import CustomSocialAccountAdapter
+from .adapters import CustomAccountAdapter, CustomSocialAccountAdapter
 from .decorators import customer_required
 from .forms import (
     EmailRegistrationForm,
@@ -2580,6 +2580,45 @@ class VerificationEmailSendingTests(SimpleTestCase):
 
 
 class CustomSocialAccountAdapterTests(SimpleTestCase):
+    def test_google_signup_redirects_directly_to_customer_dashboard(self):
+        response_url = CustomAccountAdapter().get_signup_redirect_url(
+            RequestFactory().get('/accounts/social/google/login/callback/')
+        )
+
+        self.assertEqual(response_url, reverse('customer_dashboard'))
+
+    def test_google_signup_marks_profile_completion_after_login(self):
+        request = RequestFactory().get('/accounts/social/google/login/callback/')
+        request.session = {}
+        user = SimpleNamespace(pk=42)
+        response = HttpResponse()
+        social_accounts = Mock()
+        social_accounts.exists.return_value = True
+
+        with (
+            patch(
+                'allauth.socialaccount.models.SocialAccount.objects.filter',
+                return_value=social_accounts,
+            ) as social_filter,
+            patch(
+                'allauth.account.adapter.DefaultAccountAdapter.post_login',
+                return_value=response,
+            ),
+        ):
+            result = CustomAccountAdapter().post_login(
+                request,
+                user,
+                email_verification='none',
+                signal_kwargs=None,
+                email=None,
+                signup=True,
+                redirect_url=None,
+            )
+
+        self.assertIs(result, response)
+        self.assertEqual(request.session['google_profile_completion_user_id'], 42)
+        social_filter.assert_called_once_with(user_id=42, provider='google')
+
     def test_google_signup_uses_auto_signup_before_dashboard_profile_completion(self):
         sociallogin = SimpleNamespace(account=SimpleNamespace(provider='google'))
 

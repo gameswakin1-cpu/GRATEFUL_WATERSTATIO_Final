@@ -146,6 +146,39 @@ class CustomAccountAdapter(DefaultAccountAdapter):
     Custom adapter for regular account authentication.
     """
 
+    def get_signup_redirect_url(self, request):
+        return resolve_url('customer_dashboard')
+
+    def post_login(
+        self,
+        request,
+        user,
+        *,
+        email_verification,
+        signal_kwargs,
+        email,
+        signup,
+        redirect_url,
+    ):
+        if signup:
+            from allauth.socialaccount.models import SocialAccount
+
+            if SocialAccount.objects.filter(
+                user_id=user.pk,
+                provider='google',
+            ).exists():
+                request.session['google_profile_completion_user_id'] = user.pk
+
+        return super().post_login(
+            request,
+            user,
+            email_verification=email_verification,
+            signal_kwargs=signal_kwargs,
+            email=email,
+            signup=signup,
+            redirect_url=redirect_url,
+        )
+
     def get_login_redirect_url(self, request):
         """
         Redirect to dashboard based on user role after login.
