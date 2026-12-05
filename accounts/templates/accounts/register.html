@@ -123,13 +123,7 @@
                     </div>
                 {% endif %}
 
-                {% if form.errors %}
-                    {% if form.non_field_errors %}
-                        <div class="form-level-error" role="alert">
-                            {{ form.non_field_errors.0 }}
-                        </div>
-                    {% endif %}
-                {% endif %}
+                <div class="form-level-error" id="formLevelError" role="alert" {% if not form.non_field_errors %}hidden{% endif %}>{% if form.non_field_errors %}{{ form.non_field_errors.0 }}{% endif %}</div>
 
                 <!-- Google Sign Up Button -->
                 <div class="social-signup">
@@ -669,9 +663,78 @@
                 icon.classList.add('fa-eye');
             }
         }
+
+        function focusRegistrationTarget(target) {
+            if (!target) return;
+            target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            if (typeof target.focus === 'function') {
+                window.setTimeout(() => target.focus({ preventScroll: true }), 300);
+            }
+        }
+
+        function displayRegistrationErrors(errors) {
+            const errorTargets = {
+                username: 'usernameError',
+                email: 'emailError',
+                first_name: 'firstNameError',
+                last_name: 'lastNameError',
+                phone_number: 'phoneNumberError',
+                address: 'addressError',
+                default_latitude: 'addressError',
+                default_longitude: 'addressError',
+                password1: 'password1Error',
+                password2: 'password2Error',
+                __all__: 'formLevelError'
+            };
+            const form = document.getElementById('registerForm');
+            const formLevelError = document.getElementById('formLevelError');
+
+            form.querySelectorAll('.error-message').forEach(error => {
+                error.textContent = '';
+            });
+            formLevelError.textContent = '';
+            formLevelError.hidden = true;
+
+            Object.entries(errors).forEach(([field, entries]) => {
+                const targetId = errorTargets[field];
+                const target = targetId && document.getElementById(targetId);
+                if (!target) return;
+
+                const messages = entries.map(entry => (
+                    typeof entry === 'string' ? entry : entry.message
+                ));
+                target.textContent = messages.join(' ');
+                if (target === formLevelError && messages.length) {
+                    formLevelError.hidden = false;
+                }
+            });
+
+            const firstError = Array.from(form.querySelectorAll('.error-message'))
+                .find(error => error.textContent.trim());
+            if (firstError) {
+                const focusTargets = {
+                    firstNameError: 'first_name',
+                    lastNameError: 'last_name',
+                    usernameError: 'username',
+                    emailError: 'email',
+                    phoneNumberError: 'phone_number',
+                    addressError: 'addr_barangay',
+                    password1Error: 'password1',
+                    password2Error: 'password2',
+                    passwordMatchError: 'password2',
+                    barangayError: 'addr_barangay',
+                    termsError: 'termsCheckbox'
+                };
+                const input = document.getElementById(focusTargets[firstError.id]);
+                focusRegistrationTarget(input || firstError);
+            } else if (!formLevelError.hidden) {
+                focusRegistrationTarget(formLevelError);
+            }
+        }
         
         // Form submission validation
-        document.getElementById('registerForm').addEventListener('submit', function(e) {
+        document.getElementById('registerForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
             const password1 = document.getElementById('password1').value;
             const password2 = document.getElementById('password2').value;
             const terms = document.getElementById('termsCheckbox').checked;
@@ -682,55 +745,85 @@
             // Check barangay
             const barangay = document.getElementById('addr_barangay').value;
             if (!barangay) {
-                e.preventDefault();
                 document.getElementById('barangayError').textContent = 'Please select your barangay';
-                document.getElementById('addr_barangay').scrollIntoView({ behavior: 'smooth', block: 'center' });
+                focusRegistrationTarget(document.getElementById('addr_barangay'));
                 return;
             }
 
             // Check username
             if (username.length < 3) {
-                e.preventDefault();
-                const usernameError = document.querySelector('#username').closest('.form-group').querySelector('.error-message');
-                if (usernameError) usernameError.textContent = 'Username must be at least 3 characters';
+                document.getElementById('usernameError').textContent = 'Username must be at least 3 characters';
+                focusRegistrationTarget(document.getElementById('username'));
                 return;
             }
             
             // Check email
-            if (!email.includes('@')) {
-                e.preventDefault();
-                const emailError = document.querySelector('#email').closest('.form-group').querySelector('.error-message');
-                if (emailError) emailError.textContent = 'Enter a valid email address';
+            if (!document.getElementById('email').validity.valid) {
+                document.getElementById('emailError').textContent = 'Enter a valid email address';
+                focusRegistrationTarget(document.getElementById('email'));
                 return;
             }
             
             // Check password match
             if (password1 !== password2) {
-                e.preventDefault();
                 document.getElementById('passwordMatchError').textContent = 'Passwords do not match';
+                focusRegistrationTarget(document.getElementById('password2'));
                 return;
             }
             
             // Check password length
             if (password1.length < 8) {
-                e.preventDefault();
                 document.getElementById('password1Error').textContent = 'Password must be at least 8 characters';
+                focusRegistrationTarget(document.getElementById('password1'));
                 return;
             }
             
             // Check terms
             if (!terms) {
-                e.preventDefault();
                 termsError.textContent = 'You must agree to the Terms of Service';
+                focusRegistrationTarget(document.getElementById('termsCheckbox'));
                 return;
             }
             
             // Show loading state
             const btn = document.getElementById('registerBtn');
+            const formLevelError = document.getElementById('formLevelError');
+            formLevelError.textContent = '';
+            formLevelError.hidden = true;
             btn.disabled = true;
             btn.querySelector('.btn-text').textContent = 'Creating Account...';
             btn.querySelector('.btn-loader').style.display = 'inline-block';
             btn.querySelector('.btn-icon').style.display = 'none';
+
+            try {
+                const response = await fetch(this.action || window.location.href, {
+                    method: 'POST',
+                    body: new FormData(this),
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                });
+
+                if (response.redirected) {
+                    window.location.assign(response.url);
+                    return;
+                }
+
+                const result = await response.json();
+                if (result.errors && Object.keys(result.errors).length) {
+                    displayRegistrationErrors(result.errors);
+                } else {
+                    throw new Error('Registration response did not contain validation details.');
+                }
+            } catch (error) {
+                console.error(error);
+                formLevelError.textContent = 'Could not submit your registration. Please check your connection and try again.';
+                formLevelError.hidden = false;
+                focusRegistrationTarget(formLevelError);
+            } finally {
+                btn.disabled = false;
+                btn.querySelector('.btn-text').textContent = 'Create Account';
+                btn.querySelector('.btn-loader').style.display = 'none';
+                btn.querySelector('.btn-icon').style.display = 'inline-block';
+            }
         });
         
         // Event listeners

@@ -415,6 +415,34 @@ class TestSession(dict):
 
 
 class EmailVerificationRegistrationTests(SimpleTestCase):
+    def test_invalid_ajax_registration_returns_field_errors_without_rendering_page(self):
+        registration_form = Mock()
+        registration_form.is_valid.return_value = False
+        registration_form.errors.get_json_data.return_value = {
+            'email': [{'message': 'A user with this email already exists.'}],
+        }
+        request = RequestFactory().post(
+            reverse('register'),
+            {'email': 'used@example.com', 'password1': 'keep-this-password'},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        request.user = SimpleNamespace(is_authenticated=False)
+        request.session = TestSession()
+
+        with patch.object(views, 'EmailRegistrationForm', return_value=registration_form):
+            response = views.register_view(request)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            json.loads(response.content),
+            {
+                'errors': {
+                    'email': [{'message': 'A user with this email already exists.'}],
+                },
+            },
+        )
+        self.assertNotIn(b'keep-this-password', response.content)
+
     def test_registration_sends_code_without_creating_user(self):
         registration_form = Mock()
         registration_form.is_valid.return_value = True

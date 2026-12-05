@@ -30303,6 +30303,13 @@ def registration_availability_view(request):
     return JsonResponse({'available': not exists, 'message': message})
 
 
+def registration_form_response(request, form):
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        errors = form.errors.get_json_data()
+        return JsonResponse({'errors': errors}, status=400 if errors else 200)
+    return render(request, 'accounts/register.html', {'form': form})
+
+
 def register_view(request):
 
     """Send an email verification code before creating a customer account."""
@@ -30363,7 +30370,7 @@ def register_view(request):
                     None,
                     'We could not start email verification right now. Please try again.',
                 )
-                return render(request, 'accounts/register.html', {'form': form})
+                return registration_form_response(request, form)
 
             if not send_verification_email(
                 data['email'],
@@ -30374,7 +30381,7 @@ def register_view(request):
                     None,
                     'We could not send a verification code. Please try again later.',
                 )
-                return render(request, 'accounts/register.html', {'form': form})
+                return registration_form_response(request, form)
 
             form.save_to_session(request)
             request.session['pending_email'] = data['email']
@@ -30392,4 +30399,4 @@ def register_view(request):
 
     
 
-    return render(request, 'accounts/register.html', {'form': form})
+    return registration_form_response(request, form)
