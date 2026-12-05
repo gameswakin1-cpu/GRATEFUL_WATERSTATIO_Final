@@ -25,6 +25,7 @@ from .decorators import customer_required
 from .forms import (
     EmailRegistrationForm,
     GoogleProfileCompletionForm,
+    GoogleSocialSignupForm,
     SaleForm,
     StaffUserCreationForm,
 )
@@ -2580,10 +2581,10 @@ class VerificationEmailSendingTests(SimpleTestCase):
 
 
 class CustomSocialAccountAdapterTests(SimpleTestCase):
-    def test_google_signup_uses_auto_signup_flow(self):
+    def test_google_signup_requires_profile_completion_form(self):
         sociallogin = SimpleNamespace(account=SimpleNamespace(provider='google'))
 
-        self.assertTrue(
+        self.assertFalse(
             CustomSocialAccountAdapter().is_auto_signup_allowed(
                 RequestFactory().get('/accounts/social/google/login/callback/'),
                 sociallogin,

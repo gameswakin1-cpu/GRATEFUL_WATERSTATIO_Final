@@ -4,6 +4,7 @@ from django.contrib.auth.models import User
 from django.contrib.auth.hashers import make_password
 from .models import UserProfile, Order, Message, Product, Sale, Category, MaintenanceTask, MaintenanceReport
 from django.core.validators import RegexValidator
+from allauth.socialaccount.forms import SignupForm as AllauthSocialSignupForm
 
 # ==================== REGULAR FORMS ====================
 
@@ -265,6 +266,53 @@ class EmailRegistrationForm(forms.Form):
 
 
 class GoogleProfileCompletionForm(forms.Form):
+    phone_number = forms.CharField(
+        max_length=15,
+        validators=[
+            RegexValidator(
+                r'^(?:\+[0-9]{9,14}|[0-9]{9,15})$',
+                'Enter a valid phone number using digits only.',
+            )
+        ],
+        widget=forms.TextInput(attrs={
+            'autocomplete': 'tel',
+            'placeholder': '+63 XXX XXX XXXX',
+        }),
+    )
+    address = forms.CharField(
+        max_length=500,
+        widget=forms.TextInput(attrs={
+            'autocomplete': 'street-address',
+            'placeholder': 'House/unit, street, barangay, city',
+        }),
+    )
+    default_latitude = forms.DecimalField(
+        required=True,
+        max_digits=9,
+        decimal_places=6,
+        min_value=-90,
+        max_value=90,
+        widget=forms.HiddenInput(),
+    )
+    default_longitude = forms.DecimalField(
+        required=True,
+        max_digits=9,
+        decimal_places=6,
+        min_value=-180,
+        max_value=180,
+        widget=forms.HiddenInput(),
+    )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        latitude = cleaned_data.get('default_latitude')
+        longitude = cleaned_data.get('default_longitude')
+        if (latitude is None) != (longitude is None):
+            raise forms.ValidationError('Both location coordinates must be provided.')
+        return cleaned_data
+
+
+class GoogleSocialSignupForm(AllauthSocialSignupForm):
     phone_number = forms.CharField(
         max_length=15,
         validators=[

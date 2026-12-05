@@ -71,9 +71,6 @@ class CustomSocialAccountAdapter(DefaultSocialAccountAdapter):
             )
             raise ImmediateHttpResponse(render(request, 'accounts/login.html'))
         
-        # Auto-signup: skip the signup form (only for signup flow)
-        sociallogin.state['process'] = 'login'
-
     def save_user(self, request, sociallogin, form=None):
         """
         Save the user and ensure profile is created with 'customer' role.
@@ -93,17 +90,33 @@ class CustomSocialAccountAdapter(DefaultSocialAccountAdapter):
             profile.role = 'customer'
             profile.save()
 
+        if form is not None:
+            cleaned_data = getattr(form, 'cleaned_data', {})
+            profile.phone_number = cleaned_data.get('phone_number', '')
+            profile.address = cleaned_data.get('address', '')
+            profile.default_latitude = cleaned_data.get('default_latitude')
+            profile.default_longitude = cleaned_data.get('default_longitude')
+            profile.save(update_fields=[
+                'phone_number',
+                'address',
+                'default_latitude',
+                'default_longitude',
+            ])
+
         if sociallogin.account.provider == 'google':
             Consumer.objects.get_or_create(user=user)
-            request.session['google_profile_completion_user_id'] = user.pk
+            if form is None:
+                request.session['google_profile_completion_user_id'] = user.pk
+            else:
+                request.session.pop('google_profile_completion_user_id', None)
         
         return user
 
     def is_auto_signup_allowed(self, request, sociallogin):
         """
-        Let Google users reach the dashboard before completing their profile.
+        Require the Google signup form so customer contact and location are collected.
         """
-        return True
+        return False
 
     def populate_user(self, request, sociallogin, data):
         """
