@@ -30283,6 +30283,26 @@ def resend_verification_otp(request):
 
 # Customer registration with email verification.
 
+@require_POST
+def registration_availability_view(request):
+    """Check whether a registration email or username is already in use."""
+    field = request.POST.get('field')
+    value = request.POST.get('value', '').strip()
+    if field not in ('email', 'username') or not value:
+        return JsonResponse({'available': False, 'message': 'Invalid availability check.'}, status=400)
+
+    users = User.objects.filter(email__iexact=value) if field == 'email' else User.objects.filter(username=value)
+    exists = users.exists()
+    message = ''
+    if exists:
+        message = (
+            'A user with this email already exists. Please login instead.'
+            if field == 'email'
+            else 'This username is already taken.'
+        )
+    return JsonResponse({'available': not exists, 'message': message})
+
+
 def register_view(request):
 
     """Send an email verification code before creating a customer account."""
@@ -30364,14 +30384,6 @@ def register_view(request):
                 f'We sent a verification code to {data["email"]}.',
             )
             return redirect('email_verification')
-
-        else:
-
-            for field, errors in form.errors.items():
-
-                for error in errors:
-
-                    messages.error(request, f'{field}: {error}')
 
     else:
 

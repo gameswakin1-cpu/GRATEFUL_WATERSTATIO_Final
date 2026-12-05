@@ -231,15 +231,15 @@ class EmailRegistrationForm(forms.Form):
         password2 = cleaned_data.get('password2')
         
         if password1 and password2 and password1 != password2:
-            raise forms.ValidationError('Passwords do not match.')
+            self.add_error('password2', 'Passwords do not match.')
         
         if password1 and len(password1) < 8:
-            raise forms.ValidationError('Password must be at least 8 characters long.')
+            self.add_error('password1', 'Password must be at least 8 characters long.')
 
         latitude = cleaned_data.get('default_latitude')
         longitude = cleaned_data.get('default_longitude')
         if (latitude is None) != (longitude is None):
-            raise forms.ValidationError('Both location coordinates must be provided.')
+            self.add_error('default_latitude', 'Both location coordinates must be provided.')
 
         return cleaned_data
     

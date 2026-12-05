@@ -124,18 +124,11 @@
                 {% endif %}
 
                 {% if form.errors %}
-                    <div class="alert alert-error">
-                        <i class="fas fa-exclamation-circle"></i>
-                        <span>Please correct the errors below.</span>
-                    </div>
-                    {% for field, errors in form.errors.items %}
-                        {% for error in errors %}
-                            <div class="alert alert-error">
-                                <i class="fas fa-exclamation-circle"></i>
-                                <span>{{ field|title }}: {{ error }}</span>
-                            </div>
-                        {% endfor %}
-                    {% endfor %}
+                    {% if form.non_field_errors %}
+                        <div class="form-level-error" role="alert">
+                            {{ form.non_field_errors.0 }}
+                        </div>
+                    {% endif %}
                 {% endif %}
 
                 <!-- Google Sign Up Button -->
@@ -181,9 +174,7 @@
                                     autocomplete="given-name"
                                 >
                             </div>
-                            {% if form.first_name.errors %}
-                                <span class="error-message">{{ form.first_name.errors.0 }}</span>
-                            {% endif %}
+                            <span class="error-message" id="firstNameError" role="status" aria-live="polite">{% if form.first_name.errors %}{{ form.first_name.errors.0 }}{% endif %}</span>
                         </div>
 
                         <div class="form-group">
@@ -202,9 +193,7 @@
                                     autocomplete="family-name"
                                 >
                             </div>
-                            {% if form.last_name.errors %}
-                                <span class="error-message">{{ form.last_name.errors.0 }}</span>
-                            {% endif %}
+                            <span class="error-message" id="lastNameError" role="status" aria-live="polite">{% if form.last_name.errors %}{{ form.last_name.errors.0 }}{% endif %}</span>
                         </div>
                     </div>
 
@@ -226,9 +215,7 @@
                             >
                             <i class="fas fa-at input-icon"></i>
                         </div>
-                        {% if form.username.errors %}
-                            <span class="error-message">{{ form.username.errors.0 }}</span>
-                        {% endif %}
+                        <span class="error-message" id="usernameError" role="status" aria-live="polite">{% if form.username.errors %}{{ form.username.errors.0 }}{% endif %}</span>
                     </div>
 
                     <!-- Email -->
@@ -250,9 +237,7 @@
                             <i class="fas fa-envelope input-icon"></i>
                         </div>
                         <span class="help-text">We will send a verification code to this email before creating your account.</span>
-                        {% if form.email.errors %}
-                            <span class="error-message">{{ form.email.errors.0 }}</span>
-                        {% endif %}
+                        <span class="error-message" id="emailError" role="status" aria-live="polite">{% if form.email.errors %}{{ form.email.errors.0 }}{% endif %}</span>
                     </div>
 
                     <!-- Phone Number -->
@@ -276,9 +261,7 @@
                             >
                             <i class="fas fa-phone input-icon"></i>
                         </div>
-                        {% if form.phone_number.errors %}
-                            <span class="error-message">{{ form.phone_number.errors.0 }}</span>
-                        {% endif %}
+                        <span class="error-message" id="phoneNumberError" role="status" aria-live="polite">{% if form.phone_number.errors %}{{ form.phone_number.errors.0 }}{% endif %}</span>
                     </div>
 
                     <!-- Address Section -->
@@ -456,6 +439,7 @@
                         <i class="fas fa-check-circle"></i>
                         <span id="addressPreviewText"></span>
                     </div>
+                    <span class="error-message" id="addressError" role="status" aria-live="polite">{% if form.address.errors %}{{ form.address.errors.0 }}{% elif form.default_latitude.errors %}{{ form.default_latitude.errors.0 }}{% elif form.default_longitude.errors %}{{ form.default_longitude.errors.0 }}{% endif %}</span>
 
                     <!-- Password -->
                     <div class="form-group">
@@ -484,9 +468,7 @@
                             </div>
                             <span class="strength-text" id="strengthText">Password strength</span>
                         </div>
-                        {% if form.password1.errors %}
-                            <span class="error-message">{{ form.password1.errors.0 }}</span>
-                        {% endif %}
+                        <span class="error-message" id="password1Error" role="status" aria-live="polite">{% if form.password1.errors %}{{ form.password1.errors.0 }}{% endif %}</span>
                     </div>
 
                     <!-- Confirm Password -->
@@ -510,9 +492,7 @@
                             </button>
                         </div>
                         <span class="error-message" id="passwordMatchError"></span>
-                        {% if form.password2.errors %}
-                            <span class="error-message">{{ form.password2.errors.0 }}</span>
-                        {% endif %}
+                        <span class="error-message" id="password2Error" role="status" aria-live="polite">{% if form.password2.errors %}{{ form.password2.errors.0 }}{% endif %}</span>
                     </div>
 
                     <!-- Terms & Conditions -->
@@ -734,7 +714,7 @@
             // Check password length
             if (password1.length < 8) {
                 e.preventDefault();
-                document.getElementById('passwordMatchError').textContent = 'Password must be at least 8 characters';
+                document.getElementById('password1Error').textContent = 'Password must be at least 8 characters';
                 return;
             }
             
@@ -766,7 +746,19 @@
             checkPasswordMatch();
         });
         
-        document.getElementById('password2').addEventListener('input', checkPasswordMatch);
+        document.getElementById('password2').addEventListener('input', function() {
+            document.getElementById('password2Error').textContent = '';
+            checkPasswordMatch();
+        });
+
+        document.querySelectorAll('.addr-field').forEach(input => {
+            input.addEventListener('input', function() {
+                document.getElementById('addressError').textContent = '';
+            });
+            input.addEventListener('change', function() {
+                document.getElementById('addressError').textContent = '';
+            });
+        });
         
         document.getElementById('password1Toggle').addEventListener('click', function() {
             togglePassword('password1');
@@ -778,6 +770,55 @@
         
         document.getElementById('termsCheckbox').addEventListener('change', function() {
             document.getElementById('termsError').textContent = '';
+        });
+
+        [
+            { field: 'email', input: document.getElementById('email'), error: document.getElementById('emailError') },
+            { field: 'username', input: document.getElementById('username'), error: document.getElementById('usernameError') }
+        ].forEach(({ field, input, error }) => {
+            let timer;
+            let latestValue = '';
+
+            input.addEventListener('input', function() {
+                const value = input.value.trim();
+                window.clearTimeout(timer);
+                latestValue = value;
+                error.textContent = '';
+
+                if (!value) return;
+                if (field === 'email' && !input.validity.valid) {
+                    error.textContent = 'Enter a valid email address.';
+                    return;
+                }
+                if (field === 'username' && value.length < 3) {
+                    error.textContent = 'Username must be at least 3 characters.';
+                    return;
+                }
+
+                timer = window.setTimeout(async function() {
+                    const checkedValue = value;
+                    try {
+                        const response = await fetch("{% url 'registration_availability' %}", {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+                                'X-CSRFToken': document.querySelector('#registerForm [name=csrfmiddlewaretoken]').value
+                            },
+                            body: new URLSearchParams({ field, value: checkedValue })
+                        });
+                        if (!response.ok) throw new Error('Availability check failed.');
+                        const result = await response.json();
+                        if (latestValue === checkedValue) {
+                            error.textContent = result.available ? '' : result.message;
+                        }
+                    } catch (error) {
+                        if (latestValue === checkedValue) {
+                            error.textContent = 'Could not check availability. Please try again.';
+                        }
+                        console.error(error);
+                    }
+                }, 350);
+            });
         });
 
         document.getElementById('registerLocateBtn').addEventListener('click', function() {
@@ -826,6 +867,7 @@
         // Clear errors on input
         document.querySelectorAll('.input-wrapper input, .input-wrapper textarea').forEach(input => {
             input.addEventListener('input', function() {
+                if (this.id === 'email' || this.id === 'username' || this.id === 'password2') return;
                 const errorSpan = this.closest('.form-group').querySelector('.error-message');
                 if (errorSpan) errorSpan.textContent = '';
             });
@@ -1497,6 +1539,12 @@
             font-size: 0.7rem;
             color: #ef4444;
             margin-top: 0.25rem;
+        }
+
+        .form-level-error {
+            color: #dc2626;
+            font-size: 0.8rem;
+            margin-bottom: 0.75rem;
         }
         
         .alert-error {

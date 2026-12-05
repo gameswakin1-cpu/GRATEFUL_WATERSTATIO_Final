@@ -375,6 +375,40 @@ class EmailRegistrationLocationTests(SimpleTestCase):
             form.fields['default_longitude'].clean('-181')
 
 
+class RegistrationAvailabilityTests(SimpleTestCase):
+    def test_existing_email_is_reported_as_unavailable(self):
+        request = RequestFactory().post(
+            reverse('registration_availability'),
+            {'field': 'email', 'value': 'used@example.com'},
+        )
+        matching_users = Mock()
+        matching_users.exists.return_value = True
+
+        with patch.object(views.User.objects, 'filter', return_value=matching_users) as filter_users:
+            response = views.registration_availability_view(request)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            json.loads(response.content),
+            {
+                'available': False,
+                'message': 'A user with this email already exists. Please login instead.',
+            },
+        )
+        filter_users.assert_called_once_with(email__iexact='used@example.com')
+
+    def test_unknown_availability_field_is_rejected(self):
+        request = RequestFactory().post(
+            reverse('registration_availability'),
+            {'field': 'phone_number', 'value': '09171234567'},
+        )
+
+        response = views.registration_availability_view(request)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(json.loads(response.content)['available'])
+
+
 class TestSession(dict):
     def set_expiry(self, value):
         self.expiry = value

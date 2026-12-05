@@ -39,6 +39,11 @@ urlpatterns = [
 
 
     path('register/', views.register_view, name='register'),
+    path(
+        'api/register/availability/',
+        views.registration_availability_view,
+        name='registration_availability',
+    ),
 
 
 
