@@ -2589,6 +2589,52 @@ class CustomSocialAccountAdapterTests(SimpleTestCase):
                 sociallogin,
             )
         )
+
+    def test_google_signup_session_always_shows_profile_completion_modal(self):
+        user = SimpleNamespace(
+            pk=42,
+            profile=SimpleNamespace(
+                phone_number='09171234567',
+                address='Existing address',
+                default_latitude=Decimal('14.123456'),
+                default_longitude=Decimal('121.123456'),
+            ),
+        )
+
+        with patch(
+            'allauth.socialaccount.models.SocialAccount.objects.filter'
+        ) as social_filter:
+            self.assertTrue(
+                views._google_profile_completion_required(
+                    user,
+                    {'google_profile_completion_user_id': user.pk},
+                )
+            )
+
+        social_filter.assert_not_called()
+
+    def test_google_profile_modal_shows_when_existing_google_profile_has_no_pin(self):
+        user = SimpleNamespace(
+            pk=42,
+            profile=SimpleNamespace(
+                phone_number='09171234567',
+                address='Existing address',
+                default_latitude=None,
+                default_longitude=None,
+            ),
+        )
+        social_accounts = Mock()
+        social_accounts.exists.return_value = True
+
+        with patch(
+            'allauth.socialaccount.models.SocialAccount.objects.filter',
+            return_value=social_accounts,
+        ) as social_filter:
+            self.assertTrue(
+                views._google_profile_completion_required(user, {})
+            )
+
+        social_filter.assert_called_once_with(user_id=42, provider='google')
     def test_google_profile_completion_requires_phone_address_and_paired_coordinates(self):
         form = GoogleProfileCompletionForm(data={
             'phone_number': '09171234567',
@@ -2715,6 +2761,47 @@ class CustomSocialAccountAdapterTests(SimpleTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(json.loads(response.content), {'success': True})
         social_filter.assert_called_once_with(user_id=42, provider='google')
+
+    def test_profile_completion_allows_existing_google_profile_missing_only_pin(self):
+        request = RequestFactory().post(
+            '/accounts/customer-dashboard/complete-google-profile/',
+            {
+                'phone_number': '09171234567',
+                'address': 'Unit 4, Brgy. Talon Uno, Las Piñas City',
+                'default_latitude': '14.123456',
+                'default_longitude': '121.123456',
+            },
+        )
+        request.user = SimpleNamespace(pk=42, is_authenticated=True)
+        request.session = {}
+        profile = SimpleNamespace(
+            phone_number='09171234567',
+            address='Existing address',
+            default_latitude=None,
+            default_longitude=None,
+            save=Mock(),
+        )
+        social_accounts = Mock()
+        social_accounts.exists.return_value = True
+
+        with (
+            patch.object(UserProfile.objects, 'filter') as profile_filter,
+            patch(
+                'allauth.socialaccount.models.SocialAccount.objects.filter',
+                return_value=social_accounts,
+            ),
+            patch.object(
+                UserProfile.objects, 'get_or_create', return_value=(profile, False)
+            ),
+            patch.object(Consumer.objects, 'get_or_create'),
+        ):
+            profile_filter.return_value.first.return_value = profile
+            response = views.complete_google_profile(request)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(json.loads(response.content), {'success': True})
+        self.assertEqual(profile.default_latitude, Decimal('14.123456'))
+        self.assertEqual(profile.default_longitude, Decimal('121.123456'))
 
     def test_profile_completion_without_session_rejects_non_google_user(self):
         request = RequestFactory().post(

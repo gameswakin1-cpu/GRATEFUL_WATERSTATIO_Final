@@ -5568,6 +5568,28 @@ def rider_delivery_history(request):
 # ===================== CUSTOMER DASHBOARD =====================
 
 
+def _google_profile_completion_required(user, session):
+    if session.get('google_profile_completion_user_id') == user.pk:
+        return True
+
+    profile = getattr(user, 'profile', None)
+    if (
+        profile
+        and profile.phone_number
+        and profile.address
+        and profile.default_latitude is not None
+        and profile.default_longitude is not None
+    ):
+        return False
+
+    from allauth.socialaccount.models import SocialAccount
+
+    return SocialAccount.objects.filter(
+        user_id=user.pk,
+        provider='google',
+    ).exists()
+
+
 
 
 
@@ -5601,7 +5623,6 @@ def customer_dashboard(request):
 
 
 
-    from allauth.socialaccount.models import SocialAccount
     from .models import OrderItem
 
 
@@ -5894,19 +5915,10 @@ def customer_dashboard(request):
 
 
 
-    session_requires_google_profile = (
-        request.session.get('google_profile_completion_user_id') == request.user.pk
+    show_google_profile_modal = _google_profile_completion_required(
+        request.user,
+        request.session,
     )
-    show_google_profile_modal = session_requires_google_profile
-    if request.user.is_authenticated:
-        profile = getattr(request.user, 'profile', None)
-        if profile and profile.phone_number and profile.address:
-            show_google_profile_modal = False
-        elif profile and not session_requires_google_profile:
-            show_google_profile_modal = SocialAccount.objects.filter(
-                user_id=request.user.pk,
-                provider='google',
-            ).exists()
 
     context = {
 
@@ -5982,7 +5994,13 @@ def complete_google_profile(request):
                 user_id=request.user.pk,
                 provider='google',
             ).exists()
-            and (profile is None or not profile.phone_number or not profile.address)
+            and (
+                profile is None
+                or not profile.phone_number
+                or not profile.address
+                or profile.default_latitude is None
+                or profile.default_longitude is None
+            )
         )
         if not has_incomplete_google_profile:
             return JsonResponse({'error': 'Profile completion is not required.'}, status=403)
