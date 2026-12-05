@@ -57,7 +57,7 @@ SERVICE_AREA_BOUNDARY = (
     (14.410, 120.940),
 )
 
-MAX_PRODUCT_QUANTITY_PER_ORDER = 99
+MAX_PRODUCT_QUANTITY_PER_ORDER = 40
 
 
 def _is_valid_customer_order_quantity(product, quantity):

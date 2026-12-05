@@ -718,13 +718,13 @@ class QuickSaleFormTests(SimpleTestCase):
 
 
 class SaleQuantityLimitTests(SimpleTestCase):
-    def test_quick_sale_rejects_duplicate_lines_over_99_for_one_product(self):
+    def test_quick_sale_rejects_duplicate_lines_over_40_for_one_product(self):
         request = RequestFactory().post(
             reverse('create_sale'),
             {
                 'cart_data': json.dumps([
-                    {'product_id': 1, 'quantity': 50},
-                    {'product_id': 1, 'quantity': 50},
+                    {'product_id': 1, 'quantity': 21},
+                    {'product_id': 1, 'quantity': 20},
                 ]),
                 'customer': 'walkin',
                 'amount_paid': '1000',
@@ -751,7 +751,7 @@ class SaleQuantityLimitTests(SimpleTestCase):
         self.assertEqual(response['Location'], reverse('create_sale'))
         add_error.assert_called_once_with(
             request,
-            'You can sell a maximum of 99 units of each product.',
+            'You can sell a maximum of 40 units of each product.',
         )
         sale_form.save.assert_not_called()
         create_sale_item.assert_not_called()
@@ -1284,25 +1284,25 @@ class DeliveryFeeDistanceTests(SimpleTestCase):
 
 
 class CustomerOrderQuantityLimitTests(SimpleTestCase):
-    def test_customer_product_quantity_limit_is_99(self):
+    def test_customer_product_quantity_limit_is_40(self):
         refill = SimpleNamespace(product_type='refill', stock_quantity=0)
-        gallon = SimpleNamespace(product_type='gallon', stock_quantity=99)
+        gallon = SimpleNamespace(product_type='gallon', stock_quantity=40)
 
-        self.assertTrue(views._is_valid_customer_order_quantity(refill, 99))
-        self.assertFalse(views._is_valid_customer_order_quantity(refill, 100))
-        self.assertTrue(views._is_valid_customer_order_quantity(gallon, 99))
+        self.assertTrue(views._is_valid_customer_order_quantity(refill, 40))
+        self.assertFalse(views._is_valid_customer_order_quantity(refill, 41))
+        self.assertTrue(views._is_valid_customer_order_quantity(gallon, 40))
         self.assertFalse(views._is_valid_customer_order_quantity(
-            SimpleNamespace(product_type='gallon', stock_quantity=98),
-            99,
+            SimpleNamespace(product_type='gallon', stock_quantity=39),
+            40,
         ))
 
-    def test_customer_order_rejects_over_99_units_server_side(self):
+    def test_customer_order_rejects_over_40_units_server_side(self):
         request = RequestFactory().post(
             reverse('customer_place_order'),
             {
                 'cart_items': json.dumps([
-                    {'id': 1, 'quantity': 50},
-                    {'id': 1, 'quantity': 50},
+                    {'id': 1, 'quantity': 21},
+                    {'id': 1, 'quantity': 20},
                 ]),
                 'delivery_address': 'Customer delivery address',
             },
@@ -1335,7 +1335,7 @@ class CustomerOrderQuantityLimitTests(SimpleTestCase):
         self.assertEqual(response['Location'], reverse('customer_order'))
         add_error.assert_called_once_with(
             request,
-            'You can order a maximum of 99 units of Water Refill.',
+            'You can order a maximum of 40 units of Water Refill.',
         )
         get_availability.assert_not_called()
 

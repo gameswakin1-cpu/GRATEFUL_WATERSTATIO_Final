@@ -45,6 +45,8 @@
         .cart-item-quantity button:hover:not(:disabled) { background: var(--blue-600); }
         .cart-item-quantity button:disabled { background: var(--text-muted); cursor: not-allowed; }
         .cart-item-quantity input { width: 35px; text-align: center; padding: .2rem; border: 1.5px solid var(--border); border-radius: 4px; font-size: .8rem; }
+        .cart-quantity-notice { display: none; color: #dc2626; font-size: .75rem; margin: .25rem 0 .5rem; }
+        .cart-quantity-notice.is-visible { display: block; }
         .btn-remove-item { background: none; border: none; color: var(--danger); cursor: pointer; font-size: 1rem; margin-left: .3rem; }
         .cart-item {
             background: #f6faff;
@@ -585,6 +587,8 @@
                     </p>
                 </div>
 
+                <div class="cart-quantity-notice" id="cartQuantityNotice" role="status" aria-live="polite"></div>
+
                 <div class="cart-summary">
                     <div class="summary-row"><span>Subtotal:</span><span id="subtotal">₱0.00</span></div>
                     <div class="summary-row" id="discountRow" style="display:none;">
@@ -756,7 +760,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // ── CART STATE ───────────────────────────────────────────────────
     const CART_STORAGE_KEY = 'gws-quick-sale-cart-{{ request.user.pk }}';
-    const MAX_PRODUCT_QUANTITY_PER_ORDER = 99;
+    const MAX_PRODUCT_QUANTITY_PER_ORDER = 40;
 
     function loadCart() {
         try {
@@ -848,7 +852,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     <div style="display:flex;align-items:center;">
                         <div class="cart-item-quantity">
                             <button onclick="window._cs.uq(${i},-1)" ${item.quantity<=1?'disabled':''}>-</button>
-                            <input type="number" value="${item.quantity}" min="1" max="${item.max_stock}" onchange="window._cs.sq(${i},this.value)">
+                            <input type="number" value="${item.quantity}" min="1" max="${item.max_stock}" step="1" oninput="window._cs.checkQuantityLimit(this)" onchange="window._cs.sq(${i},this)">
                             <button onclick="window._cs.uq(${i},1)" ${item.quantity>=item.max_stock?'disabled':''}>+</button>
                         </div>
                         <button class="btn-remove-item" onclick="window._cs.rm(${i})"><i class="fas fa-times-circle"></i></button>
@@ -880,6 +884,48 @@ document.addEventListener('DOMContentLoaded', function () {
         const paid  = parseFloat(document.getElementById('amount_paid')?.value) || 0;
         const cd    = document.getElementById('changeDisplay');
         if (cd) cd.value = Math.max(0, paid - total).toFixed(2);
+    }
+
+    function showCartQuantityNotice(message) {
+        const notice = document.getElementById('cartQuantityNotice');
+        notice.textContent = message;
+        notice.classList.toggle('is-visible', Boolean(message));
+    }
+
+    function checkCartQuantityLimit(input) {
+        const quantity = Number(input.value);
+        if (!input.value || !Number.isInteger(quantity) || quantity < 1) {
+            showCartQuantityNotice('');
+        } else if (quantity > MAX_PRODUCT_QUANTITY_PER_ORDER) {
+            showCartQuantityNotice('Maximum is 40 units per product per order.');
+        } else if (quantity > Number(input.max)) {
+            showCartQuantityNotice(`Only ${input.max} units are available for this product.`);
+        } else {
+            showCartQuantityNotice('');
+        }
+    }
+
+    function setCartQuantity(index, input) {
+        const item = cart[index];
+        const quantity = Number(input.value);
+        const maxQuantity = Math.min(item.max_stock, MAX_PRODUCT_QUANTITY_PER_ORDER);
+
+        if (!Number.isInteger(quantity) || quantity < 1) {
+            showCartQuantityNotice(`Enter a whole quantity from 1 to ${maxQuantity}.`);
+            input.value = item.quantity;
+            return;
+        }
+        if (quantity > MAX_PRODUCT_QUANTITY_PER_ORDER) {
+            showCartQuantityNotice('Maximum is 40 units per product per order.');
+        } else if (quantity > item.max_stock) {
+            showCartQuantityNotice(`Only ${item.max_stock} units are available for this product.`);
+        } else {
+            showCartQuantityNotice('');
+        }
+
+        item.quantity = Math.min(quantity, maxQuantity);
+        input.value = item.quantity;
+        renderCart();
     }
 
     function calculateBuyTenGetOneDiscount() {
@@ -973,7 +1019,8 @@ document.addEventListener('DOMContentLoaded', function () {
     // ── EXPOSE GLOBALS ────────────────────────────────────────────────
     window._cs = {
         uq: (i, d) => { const it = cart[i]; const nq = it.quantity + d; if (nq >= 1 && nq <= it.max_stock) { it.quantity = nq; renderCart(); } },
-        sq: (i, v) => { const it = cart[i]; const nq = parseInt(v); if (nq >= 1 && nq <= it.max_stock) { it.quantity = nq; renderCart(); } else alert(`Qty must be 1–${it.max_stock}`); },
+        sq: (i, input) => setCartQuantity(i, input),
+        checkQuantityLimit: checkCartQuantityLimit,
         rm: (i)    => { cart.splice(i, 1); renderCart(); }
     };
     window.addToCart         = addToCart;
