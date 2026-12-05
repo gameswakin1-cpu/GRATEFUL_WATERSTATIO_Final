@@ -2629,7 +2629,7 @@ class CustomSocialAccountAdapterTests(SimpleTestCase):
             )
         )
 
-    def test_google_signup_session_always_shows_profile_completion_modal(self):
+    def test_profile_modal_stays_hidden_when_all_contact_and_location_fields_exist(self):
         user = SimpleNamespace(
             pk=42,
             profile=SimpleNamespace(
@@ -2640,19 +2640,9 @@ class CustomSocialAccountAdapterTests(SimpleTestCase):
             ),
         )
 
-        with patch(
-            'allauth.socialaccount.models.SocialAccount.objects.filter'
-        ) as social_filter:
-            self.assertTrue(
-                views._google_profile_completion_required(
-                    user,
-                    {'google_profile_completion_user_id': user.pk},
-                )
-            )
+        self.assertFalse(views._customer_profile_completion_required(user))
 
-        social_filter.assert_not_called()
-
-    def test_google_profile_modal_shows_when_existing_google_profile_has_no_pin(self):
+    def test_profile_modal_shows_when_profile_has_no_pin_without_signup_session(self):
         user = SimpleNamespace(
             pk=42,
             profile=SimpleNamespace(
@@ -2662,18 +2652,21 @@ class CustomSocialAccountAdapterTests(SimpleTestCase):
                 default_longitude=None,
             ),
         )
-        social_accounts = Mock()
-        social_accounts.exists.return_value = True
 
-        with patch(
-            'allauth.socialaccount.models.SocialAccount.objects.filter',
-            return_value=social_accounts,
-        ) as social_filter:
-            self.assertTrue(
-                views._google_profile_completion_required(user, {})
-            )
+        self.assertTrue(views._customer_profile_completion_required(user))
 
-        social_filter.assert_called_once_with(user_id=42, provider='google')
+    def test_profile_modal_shows_when_profile_is_missing_phone_or_address(self):
+        user = SimpleNamespace(
+            pk=42,
+            profile=SimpleNamespace(
+                phone_number='',
+                address='',
+                default_latitude=None,
+                default_longitude=None,
+            ),
+        )
+
+        self.assertTrue(views._customer_profile_completion_required(user))
     def test_google_profile_completion_requires_phone_address_and_paired_coordinates(self):
         form = GoogleProfileCompletionForm(data={
             'phone_number': '09171234567',
@@ -2780,15 +2773,8 @@ class CustomSocialAccountAdapterTests(SimpleTestCase):
         request.user = SimpleNamespace(pk=42, is_authenticated=True)
         request.session = {}
         profile = SimpleNamespace(phone_number='', address='', save=Mock())
-        social_accounts = Mock()
-        social_accounts.exists.return_value = True
-
         with (
             patch.object(UserProfile.objects, 'filter') as profile_filter,
-            patch(
-                'allauth.socialaccount.models.SocialAccount.objects.filter',
-                return_value=social_accounts,
-            ) as social_filter,
             patch.object(
                 UserProfile.objects, 'get_or_create', return_value=(profile, False)
             ),
@@ -2799,7 +2785,6 @@ class CustomSocialAccountAdapterTests(SimpleTestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(json.loads(response.content), {'success': True})
-        social_filter.assert_called_once_with(user_id=42, provider='google')
 
     def test_profile_completion_allows_existing_google_profile_missing_only_pin(self):
         request = RequestFactory().post(
@@ -2820,15 +2805,8 @@ class CustomSocialAccountAdapterTests(SimpleTestCase):
             default_longitude=None,
             save=Mock(),
         )
-        social_accounts = Mock()
-        social_accounts.exists.return_value = True
-
         with (
             patch.object(UserProfile.objects, 'filter') as profile_filter,
-            patch(
-                'allauth.socialaccount.models.SocialAccount.objects.filter',
-                return_value=social_accounts,
-            ),
             patch.object(
                 UserProfile.objects, 'get_or_create', return_value=(profile, False)
             ),
@@ -2842,7 +2820,7 @@ class CustomSocialAccountAdapterTests(SimpleTestCase):
         self.assertEqual(profile.default_latitude, Decimal('14.123456'))
         self.assertEqual(profile.default_longitude, Decimal('121.123456'))
 
-    def test_profile_completion_without_session_rejects_non_google_user(self):
+    def test_profile_completion_without_session_allows_any_incomplete_profile(self):
         request = RequestFactory().post(
             '/accounts/customer-dashboard/complete-google-profile/',
             {
@@ -2854,21 +2832,26 @@ class CustomSocialAccountAdapterTests(SimpleTestCase):
         )
         request.user = SimpleNamespace(pk=42, is_authenticated=True)
         request.session = {}
-        profile = SimpleNamespace(phone_number='', address='')
-        social_accounts = Mock()
-        social_accounts.exists.return_value = False
+        profile = SimpleNamespace(
+            phone_number='',
+            address='',
+            default_latitude=None,
+            default_longitude=None,
+            save=Mock(),
+        )
 
         with (
             patch.object(UserProfile.objects, 'filter') as profile_filter,
-            patch(
-                'allauth.socialaccount.models.SocialAccount.objects.filter',
-                return_value=social_accounts,
+            patch.object(
+                UserProfile.objects, 'get_or_create', return_value=(profile, False)
             ),
+            patch.object(Consumer.objects, 'get_or_create'),
         ):
             profile_filter.return_value.first.return_value = profile
             response = views.complete_google_profile(request)
 
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(json.loads(response.content), {'success': True})
 
     def test_duplicate_email_shows_actionable_error_instead_of_crashing(self):
         duplicate_users = [User(pk=1), User(pk=2)]
