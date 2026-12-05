@@ -22,6 +22,7 @@
 
     <!-- Styles -->
     <link rel="stylesheet" href="{% static 'accounts/css/register.css' %}">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 </head>
 <body>
     <!-- Animated Background -->
@@ -264,175 +265,29 @@
                             <i class="fas fa-map-marker-alt"></i>
                             Delivery Address
                         </label>
-                        <span class="help-text">We'll deliver your water to this address</span>
+                        <span class="help-text">Use your location or enter your complete delivery address</span>
                         <button type="button" class="btn-register-locate" id="registerLocateBtn">
                             <i class="fas fa-crosshairs"></i> <span id="registerLocateBtnText">Locate Me</span>
                         </button>
                         <span class="help-text" id="registerLocationStatus" role="status" aria-live="polite">
-                            Save your current location now so you can confirm it when placing your first order.
+                            Save your current location below, then review or enter the delivery address.
                         </span>
+                        <div id="registerLocationMap" class="register-location-map" aria-label="Delivery location map"></div>
                     </div>
 
-                    <!-- Hidden combined address field submitted to Django -->
-                    <input type="hidden" id="address" name="address">
+                    <div class="form-group">
+                        <label for="address" class="addr-sub-label">Complete Delivery Address <span style="color:#ef4444">*</span></label>
+                        <textarea
+                            id="address"
+                            name="address"
+                            rows="3"
+                            placeholder="House/unit, street, barangay, city"
+                            autocomplete="street-address"
+                            required
+                        >{{ form.address.value|default:'' }}</textarea>
+                    </div>
                     <input type="hidden" id="default_latitude" name="default_latitude" value="{{ form.default_latitude.value|default:'' }}">
                     <input type="hidden" id="default_longitude" name="default_longitude" value="{{ form.default_longitude.value|default:'' }}">
-
-                    <!-- House/Unit No. -->
-                    <div class="form-row address-row">
-                        <div class="form-group">
-                            <label for="addr_house" class="addr-sub-label">
-                                House / Unit No.
-                            </label>
-                            <div class="input-wrapper">
-                                <input 
-                                    type="text" 
-                                    id="addr_house" 
-                                    placeholder="e.g. 12B, Unit 3"
-                                    autocomplete="off"
-                                    class="addr-field"
-                                >
-                            </div>
-                        </div>
-
-                        <!-- Barangay -->
-                        <div class="form-group">
-                            <label for="addr_barangay" class="addr-sub-label">
-                                Barangay <span style="color:#ef4444">*</span>
-                            </label>
-                            <div class="input-wrapper select-wrapper">
-                                <select id="addr_barangay" class="addr-field" required>
-                                    <option value="">— Select Barangay —</option>
-                                    <option value="Almanza Uno">Almanza Uno</option>
-                                    <option value="Talon Uno">Talon Uno</option>
-                                    <option value="Talon Dos">Talon Dos</option>
-                                    <option value="Talon Tres">Talon Tres</option>
-                                    <option value="Talon Kuatro">Talon Kuatro</option>
-                                </select>
-                                <i class="fas fa-chevron-down select-chevron"></i>
-                            </div>
-                            <span class="error-message" id="barangayError"></span>
-                        </div>
-                    </div>
-
-                    <!-- Street / Subdivision fields -->
-                    <div id="streetGroup">
-
-                        <!-- TALON TRES: two separate dropdown fields -->
-                        <div id="talonTresFields" style="display:none;">
-                            <div class="form-row address-row">
-
-                                <!-- Street dropdown -->
-                                <div class="form-group">
-                                    <label class="addr-sub-label">
-                                        <i class="fas fa-road" style="color:#0ea5e9;font-size:0.75rem;"></i>
-                                        Street
-                                    </label>
-                                    <div class="tt-dropdown-wrap" id="streetDropWrap">
-                                        <div class="tt-input-row">
-                                            <input
-                                                type="text"
-                                                id="tt_street_input"
-                                                class="addr-field tt-input"
-                                                placeholder="Search street…"
-                                                autocomplete="off"
-                                                oninput="filterTTDropdown('street')"
-                                                onfocus="openTTDropdown('street')"
-                                            >
-                                            <i class="fas fa-chevron-down tt-chevron" id="streetChevron"></i>
-                                        </div>
-                                        <ul class="tt-dropdown-list" id="streetDropList"></ul>
-                                    </div>
-                                </div>
-
-                                <!-- Subdivision dropdown -->
-                                <div class="form-group">
-                                    <label class="addr-sub-label">
-                                        <i class="fas fa-home" style="color:#0ea5e9;font-size:0.75rem;"></i>
-                                        Subdivision / Village
-                                    </label>
-                                    <div class="tt-dropdown-wrap" id="subdivDropWrap">
-                                        <div class="tt-input-row">
-                                            <input
-                                                type="text"
-                                                id="tt_subdiv_input"
-                                                class="addr-field tt-input"
-                                                placeholder="Search subdivision…"
-                                                autocomplete="off"
-                                                oninput="filterTTDropdown('subdiv')"
-                                                onfocus="openTTDropdown('subdiv')"
-                                            >
-                                            <i class="fas fa-chevron-down tt-chevron" id="subdivChevron"></i>
-                                        </div>
-                                        <ul class="tt-dropdown-list" id="subdivDropList"></ul>
-                                    </div>
-                                </div>
-
-                            </div>
-                            <span class="help-text" style="color:#0ea5e9;margin-top:-0.4rem;display:block;">
-                                <i class="fas fa-info-circle"></i> Select a street and/or subdivision — both are optional but at least one helps us find you.
-                            </span>
-                        </div>
-
-                        <!-- GENERIC: simple input with datalist for other barangays -->
-                        <div id="genericStreetField" class="form-group">
-                            <label for="addr_street" class="addr-sub-label">Street / Subdivision</label>
-                            <div class="input-wrapper">
-                                <input
-                                    type="text"
-                                    id="addr_street"
-                                    list="streetSuggestions"
-                                    placeholder="Start typing or pick a street…"
-                                    autocomplete="off"
-                                    class="addr-field"
-                                >
-                                <i class="fas fa-road input-icon"></i>
-                            </div>
-                            <datalist id="streetSuggestions"></datalist>
-                            <span class="help-text street-hint" id="streetHint" style="display:none;color:#0ea5e9;">
-                                <i class="fas fa-info-circle"></i> Streets for selected barangay are shown — you can also type your own.
-                            </span>
-                        </div>
-
-                        <!-- Hidden field that gets submitted (combined street + subdiv) -->
-                        <input type="hidden" id="addr_street" name="addr_street">
-                    </div>
-
-                    <!-- City & Province (read-only) -->
-                    <div class="form-row address-row">
-                        <div class="form-group">
-                            <label for="addr_city" class="addr-sub-label">City</label>
-                            <div class="input-wrapper">
-                                <input 
-                                    type="text" 
-                                    id="addr_city" 
-                                    value="Las Piñas City"
-                                    class="addr-field addr-readonly"
-                                    readonly
-                                >
-                                <i class="fas fa-city input-icon"></i>
-                            </div>
-                        </div>
-                        <div class="form-group">
-                            <label for="addr_province" class="addr-sub-label">Province / Region</label>
-                            <div class="input-wrapper">
-                                <input 
-                                    type="text" 
-                                    id="addr_province" 
-                                    value="Metro Manila"
-                                    class="addr-field addr-readonly"
-                                    readonly
-                                >
-                                <i class="fas fa-map input-icon"></i>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Address Preview -->
-                    <div class="address-preview" id="addressPreview" style="display:none;">
-                        <i class="fas fa-check-circle"></i>
-                        <span id="addressPreviewText"></span>
-                    </div>
                     <span class="error-message" id="addressError" role="status" aria-live="polite">{% if form.address.errors %}{{ form.address.errors.0 }}{% elif form.default_latitude.errors %}{{ form.default_latitude.errors.0 }}{% elif form.default_longitude.errors %}{{ form.default_longitude.errors.0 }}{% endif %}</span>
 
                     <!-- Password -->
@@ -588,6 +443,7 @@
     </div>
 
     <!-- JavaScript -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
     <script>
         // Password strength checker
         function checkPasswordStrength(password) {
@@ -718,11 +574,11 @@
                     usernameError: 'username',
                     emailError: 'email',
                     phoneNumberError: 'phone_number',
-                    addressError: 'addr_barangay',
+                    addressError: 'address',
                     password1Error: 'password1',
                     password2Error: 'password2',
                     passwordMatchError: 'password2',
-                    barangayError: 'addr_barangay',
+                    barangayError: 'address',
                     termsError: 'termsCheckbox'
                 };
                 const input = document.getElementById(focusTargets[firstError.id]);
@@ -742,11 +598,11 @@
             const email = document.getElementById('email').value;
             const username = document.getElementById('username').value;
             
-            // Check barangay
-            const barangay = document.getElementById('addr_barangay').value;
-            if (!barangay) {
-                document.getElementById('barangayError').textContent = 'Please select your barangay';
-                focusRegistrationTarget(document.getElementById('addr_barangay'));
+            // Check delivery address
+            const address = document.getElementById('address').value.trim();
+            if (!address) {
+                document.getElementById('addressError').textContent = 'Please enter your complete delivery address';
+                focusRegistrationTarget(document.getElementById('address'));
                 return;
             }
 
@@ -920,10 +776,85 @@
             const status = document.getElementById('registerLocationStatus');
             const latitudeInput = document.getElementById('default_latitude');
             const longitudeInput = document.getElementById('default_longitude');
+            const addressInput = document.getElementById('address');
+            const mapContainer = document.getElementById('registerLocationMap');
+            let registerMap = window.registerLocationMap;
+            let registerMarker = window.registerLocationMarker;
+
+            function showLocationOnMap(latitude, longitude, updateAddress = true) {
+                if (!registerMap) {
+                    registerMap = L.map(mapContainer, {
+                        attributionControl: false,
+                        zoomControl: true
+                    }).setView([latitude, longitude], 16);
+                    L.tileLayer(
+                        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+                        { maxZoom: 19 }
+                    ).addTo(registerMap);
+                    registerMarker = L.marker([latitude, longitude], { draggable: true }).addTo(registerMap);
+                    registerMarker.on('dragend', function(event) {
+                        const position = event.target.getLatLng();
+                        latitudeInput.value = position.lat.toFixed(6);
+                        longitudeInput.value = position.lng.toFixed(6);
+                        reverseGeocode(position.lat, position.lng);
+                    });
+                    registerMap.on('click', function(event) {
+                        registerMarker.setLatLng(event.latlng);
+                        latitudeInput.value = event.latlng.lat.toFixed(6);
+                        longitudeInput.value = event.latlng.lng.toFixed(6);
+                        reverseGeocode(event.latlng.lat, event.latlng.lng);
+                    });
+                    window.registerLocationMap = registerMap;
+                    window.registerLocationMarker = registerMarker;
+                    mapContainer.classList.add('visible');
+                    setTimeout(() => registerMap.invalidateSize(), 100);
+                } else {
+                    registerMap.setView([latitude, longitude], 16);
+                    registerMarker.setLatLng([latitude, longitude]);
+                    mapContainer.classList.add('visible');
+                    setTimeout(() => registerMap.invalidateSize(), 100);
+                }
+
+                if (updateAddress) reverseGeocode(latitude, longitude);
+            }
+
+            async function reverseGeocode(latitude, longitude) {
+                status.textContent = 'Location saved. Looking up the delivery address...';
+                status.classList.remove('location-error');
+                status.classList.add('location-success');
+                try {
+                    const url = new URL('https://nominatim.openstreetmap.org/reverse');
+                    url.search = new URLSearchParams({
+                        lat: latitude,
+                        lon: longitude,
+                        format: 'jsonv2'
+                    });
+                    const response = await fetch(url);
+                    if (!response.ok) throw new Error('Address lookup failed.');
+                    const result = await response.json();
+                    if (result.display_name) {
+                        addressInput.value = result.display_name;
+                        status.textContent = 'Location saved. Review or edit the address below.';
+                    } else {
+                        status.textContent = 'Location saved. Enter your complete delivery address below.';
+                    }
+                } catch (error) {
+                    status.textContent = 'Location saved. Address lookup failed; enter the address below.';
+                    status.classList.remove('location-success');
+                    status.classList.add('location-error');
+                }
+            }
 
             if (!navigator.geolocation) {
                 status.textContent = 'Location is not supported by this browser. You can still enter your address manually.';
                 status.classList.add('location-error');
+                mapContainer.classList.add('visible');
+                registerMap = L.map(mapContainer).setView([14.4811, 120.9899], 14);
+                L.tileLayer(
+                    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+                    { maxZoom: 19 }
+                ).addTo(registerMap);
+                setTimeout(() => registerMap.invalidateSize(), 100);
                 return;
             }
 
@@ -938,8 +869,9 @@
                     longitudeInput.value = position.coords.longitude.toFixed(6);
                     button.disabled = false;
                     buttonText.textContent = 'Location Saved';
-                    status.textContent = 'Location saved. You can confirm this pin when placing your first order.';
+                    status.textContent = 'Location saved. Loading the map...';
                     status.classList.add('location-success');
+                    showLocationOnMap(position.coords.latitude, position.coords.longitude);
                 },
                 function(error) {
                     button.disabled = false;
@@ -966,6 +898,7 @@
             });
         });
         
+        /*
         // =============================================
         // STRUCTURED ADDRESS — barangay → streets map
         // =============================================
@@ -1124,7 +1057,8 @@
             }
         }
 
-        document.getElementById('addr_barangay').addEventListener('change', function() {
+        const addrBarangay = document.getElementById('addr_barangay');
+        if (addrBarangay) addrBarangay.addEventListener('change', function() {
             const selected = this.value;
             const talonFields  = document.getElementById('talonTresFields');
             const genericField = document.getElementById('genericStreetField');
@@ -1260,6 +1194,7 @@
                 el.addEventListener('change', updateAddressPreview);
             }
         });
+        */
 
         // Clear any success messages after 5 seconds
         setTimeout(() => {
@@ -1535,6 +1470,19 @@
         .btn-register-locate:disabled { opacity: 0.65; cursor: wait; }
         #registerLocationStatus.location-success { color: #059669; }
         #registerLocationStatus.location-error { color: #dc2626; }
+        .register-location-map {
+            display: none;
+            width: 100%;
+            height: 220px;
+            margin-top: 0.65rem;
+            border: 1.5px solid #bae6fd;
+            border-radius: 0.65rem;
+            overflow: hidden;
+            background: #e2e8f0;
+        }
+        .register-location-map.visible {
+            display: block;
+        }
         .addr-sub-label {
             font-size: 0.78rem !important;
             font-weight: 500 !important;
