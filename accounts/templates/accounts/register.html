@@ -235,60 +235,63 @@
                         <span class="error-message" id="emailError" role="status" aria-live="polite">{% if form.email.errors %}{{ form.email.errors.0 }}{% endif %}</span>
                     </div>
 
-                    <!-- Phone Number -->
-                    <div class="form-group">
-                        <label for="phone_number">
-                            <i class="fas fa-phone"></i>
-                            Phone Number
-                        </label>
-                        <div class="input-wrapper">
-                            <input 
-                                type="tel" 
-                                id="phone_number" 
-                                name="phone_number" 
-                                value="{{ form.phone_number.value|default:'' }}"
-                                placeholder="+63 XXX XXX XXXX"
-                                maxlength="15"
-                                inputmode="tel"
-                                pattern="(?:\+[0-9]{9,14}|[0-9]{9,15})"
-                                required
-                                autocomplete="tel"
-                            >
-                            <i class="fas fa-phone input-icon"></i>
-                        </div>
-                        <span class="error-message" id="phoneNumberError" role="status" aria-live="polite">{% if form.phone_number.errors %}{{ form.phone_number.errors.0 }}{% endif %}</span>
-                    </div>
-
-                    <!-- Address Section -->
+                    <!-- Delivery address and map-pinned location -->
                     <div class="form-group address-section-label">
                         <label>
                             <i class="fas fa-map-marker-alt"></i>
                             Delivery Address
                         </label>
-                        <span class="help-text">Use your location or enter your complete delivery address</span>
+                        <span class="help-text">Enter your contact details and choose your delivery location</span>
+
+                        <div class="register-profile-field">
+                            <label for="phone_number" class="addr-sub-label">Phone Number</label>
+                            <div class="input-wrapper">
+                                <input
+                                    type="tel"
+                                    id="phone_number"
+                                    name="phone_number"
+                                    value="{{ form.phone_number.value|default:'' }}"
+                                    placeholder="+63 XXX XXX XXXX"
+                                    maxlength="15"
+                                    inputmode="tel"
+                                    pattern="(?:\+[0-9]{9,14}|[0-9]{9,15})"
+                                    required
+                                    autocomplete="tel"
+                                >
+                                <i class="fas fa-phone input-icon"></i>
+                            </div>
+                            <span class="error-message" id="phoneNumberError" role="status" aria-live="polite">{% if form.phone_number.errors %}{{ form.phone_number.errors.0 }}{% endif %}</span>
+                        </div>
+
+                        <div class="register-profile-field">
+                            <label for="address" class="addr-sub-label">Complete Delivery Address</label>
+                            <input
+                                id="address"
+                                name="address"
+                                type="text"
+                                placeholder="House/unit, street, barangay, city"
+                                maxlength="500"
+                                autocomplete="street-address"
+                                required
+                                value="{{ form.address.value|default:'' }}"
+                            >
+                            <span class="error-message" id="addressError" role="status" aria-live="polite">{% if form.address.errors %}{{ form.address.errors.0 }}{% elif form.default_latitude.errors %}{{ form.default_latitude.errors.0 }}{% elif form.default_longitude.errors %}{{ form.default_longitude.errors.0 }}{% endif %}</span>
+                        </div>
+
                         <button type="button" class="btn-register-locate" id="registerLocateBtn">
                             <i class="fas fa-crosshairs"></i> <span id="registerLocateBtnText">Locate Me</span>
                         </button>
-                        <span class="help-text" id="registerLocationStatus" role="status" aria-live="polite">
-                            Save your current location below, then review or enter the delivery address.
-                        </span>
                         <div id="registerLocationMap" class="register-location-map" aria-label="Delivery location map"></div>
+                        <button class="register-location-confirm" id="registerLocationConfirm" type="button" disabled>
+                            <i class="fas fa-map-marker-alt" aria-hidden="true"></i> Confirm Location
+                        </button>
+                        <span class="help-text" id="registerLocationStatus" role="status" aria-live="polite">
+                            Tap the map to place your pin, or use Locate Me, then confirm the location.
+                        </span>
                     </div>
 
-                    <div class="form-group">
-                        <label for="address" class="addr-sub-label">Complete Delivery Address <span style="color:#ef4444">*</span></label>
-                        <textarea
-                            id="address"
-                            name="address"
-                            rows="3"
-                            placeholder="House/unit, street, barangay, city"
-                            autocomplete="street-address"
-                            required
-                        >{{ form.address.value|default:'' }}</textarea>
-                    </div>
                     <input type="hidden" id="default_latitude" name="default_latitude" value="{{ form.default_latitude.value|default:'' }}">
                     <input type="hidden" id="default_longitude" name="default_longitude" value="{{ form.default_longitude.value|default:'' }}">
-                    <span class="error-message" id="addressError" role="status" aria-live="polite">{% if form.address.errors %}{{ form.address.errors.0 }}{% elif form.default_latitude.errors %}{{ form.default_latitude.errors.0 }}{% elif form.default_longitude.errors %}{{ form.default_longitude.errors.0 }}{% endif %}</span>
 
                     <!-- Password -->
                     <div class="form-group">
@@ -605,6 +608,13 @@
                 focusRegistrationTarget(document.getElementById('address'));
                 return;
             }
+            if (!window.registerLocationConfirmed) {
+                document.getElementById('registerLocationStatus').textContent =
+                    'Select a location on the map and confirm it before creating your account.';
+                document.getElementById('registerLocationStatus').className = 'help-text location-error';
+                focusRegistrationTarget(document.getElementById('registerLocationConfirm'));
+                return;
+            }
 
             // Check username
             if (username.length < 3) {
@@ -770,123 +780,159 @@
             });
         });
 
-        document.getElementById('registerLocateBtn').addEventListener('click', function() {
-            const button = this;
-            const buttonText = document.getElementById('registerLocateBtnText');
-            const status = document.getElementById('registerLocationStatus');
-            const latitudeInput = document.getElementById('default_latitude');
-            const longitudeInput = document.getElementById('default_longitude');
-            const addressInput = document.getElementById('address');
-            const mapContainer = document.getElementById('registerLocationMap');
-            let registerMap = window.registerLocationMap;
-            let registerMarker = window.registerLocationMarker;
+        const registerLocateButton = document.getElementById('registerLocateBtn');
+        const registerLocateButtonText = document.getElementById('registerLocateBtnText');
+        const registerLocationStatus = document.getElementById('registerLocationStatus');
+        const registerLocationConfirm = document.getElementById('registerLocationConfirm');
+        const registerLocationMapElement = document.getElementById('registerLocationMap');
+        const registerLatitudeInput = document.getElementById('default_latitude');
+        const registerLongitudeInput = document.getElementById('default_longitude');
+        const registerAddressInput = document.getElementById('address');
+        const savedLatitude = Number(registerLatitudeInput.value);
+        const savedLongitude = Number(registerLongitudeInput.value);
+        const hasSavedLocation = registerLatitudeInput.value !== ''
+            && registerLongitudeInput.value !== ''
+            && Number.isFinite(savedLatitude)
+            && Number.isFinite(savedLongitude);
+        const registerMap = L.map(registerLocationMapElement, {
+            attributionControl: false,
+            zoomControl: true
+        }).setView(
+            hasSavedLocation ? [savedLatitude, savedLongitude] : [14.4811, 120.9899],
+            hasSavedLocation ? 16 : 14
+        );
+        L.tileLayer(
+            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+            {
+                maxZoom: 19,
+                attribution: 'Tiles &copy; Esri, HERE, Garmin, OpenStreetMap contributors'
+            }
+        ).addTo(registerMap);
 
-            function showLocationOnMap(latitude, longitude, updateAddress = true) {
-                if (!registerMap) {
-                    registerMap = L.map(mapContainer, {
-                        attributionControl: false,
-                        zoomControl: true
-                    }).setView([latitude, longitude], 16);
-                    L.tileLayer(
-                        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-                        { maxZoom: 19 }
-                    ).addTo(registerMap);
-                    registerMarker = L.marker([latitude, longitude], { draggable: true }).addTo(registerMap);
-                    registerMarker.on('dragend', function(event) {
-                        const position = event.target.getLatLng();
-                        latitudeInput.value = position.lat.toFixed(6);
-                        longitudeInput.value = position.lng.toFixed(6);
-                        reverseGeocode(position.lat, position.lng);
-                    });
-                    registerMap.on('click', function(event) {
-                        registerMarker.setLatLng(event.latlng);
-                        latitudeInput.value = event.latlng.lat.toFixed(6);
-                        longitudeInput.value = event.latlng.lng.toFixed(6);
-                        reverseGeocode(event.latlng.lat, event.latlng.lng);
-                    });
-                    window.registerLocationMap = registerMap;
-                    window.registerLocationMarker = registerMarker;
-                    mapContainer.classList.add('visible');
-                    setTimeout(() => registerMap.invalidateSize(), 100);
+        let registerMarker;
+        window.registerLocationConfirmed = false;
+
+        async function reverseGeocodeRegisterLocation(latitude, longitude) {
+            registerLocationStatus.textContent = 'Location selected. Looking up the address...';
+            registerLocationStatus.classList.remove('location-error', 'location-success');
+            try {
+                const url = new URL('https://nominatim.openstreetmap.org/reverse');
+                url.search = new URLSearchParams({
+                    lat: latitude,
+                    lon: longitude,
+                    format: 'jsonv2'
+                });
+                const response = await fetch(url);
+                if (!response.ok) throw new Error('Address lookup failed.');
+                const result = await response.json();
+                if (result.display_name) {
+                    registerAddressInput.value = result.display_name;
+                    registerLocationStatus.textContent = 'Address found. Review it, then confirm the location.';
                 } else {
-                    registerMap.setView([latitude, longitude], 16);
-                    registerMarker.setLatLng([latitude, longitude]);
-                    mapContainer.classList.add('visible');
-                    setTimeout(() => registerMap.invalidateSize(), 100);
+                    registerLocationStatus.textContent = 'Pin selected. Enter your delivery address, then confirm the location.';
                 }
+            } catch (error) {
+                registerLocationStatus.textContent = 'Pin selected, but address lookup failed. Enter the address and confirm the location.';
+                registerLocationStatus.classList.add('location-error');
+            }
+        }
 
-                if (updateAddress) reverseGeocode(latitude, longitude);
+        function setRegisterLocationPin(latitude, longitude, lookUpAddress = true) {
+            registerLatitudeInput.value = latitude.toFixed(6);
+            registerLongitudeInput.value = longitude.toFixed(6);
+            window.registerLocationConfirmed = false;
+            registerLocationConfirm.disabled = false;
+            registerLocationConfirm.innerHTML = '<i class="fas fa-map-marker-alt" aria-hidden="true"></i> Confirm Location';
+            registerLocationStatus.textContent = 'Pin selected. Confirm the location before continuing.';
+            registerLocationStatus.className = 'help-text';
+
+            if (!registerMarker) {
+                registerMarker = L.marker([latitude, longitude], { draggable: true }).addTo(registerMap);
+                registerMarker.on('dragend', function(event) {
+                    const position = event.target.getLatLng();
+                    setRegisterLocationPin(position.lat, position.lng);
+                });
+            } else {
+                registerMarker.setLatLng([latitude, longitude]);
             }
 
-            async function reverseGeocode(latitude, longitude) {
-                status.textContent = 'Location saved. Looking up the delivery address...';
-                status.classList.remove('location-error');
-                status.classList.add('location-success');
-                try {
-                    const url = new URL('https://nominatim.openstreetmap.org/reverse');
-                    url.search = new URLSearchParams({
-                        lat: latitude,
-                        lon: longitude,
-                        format: 'jsonv2'
-                    });
-                    const response = await fetch(url);
-                    if (!response.ok) throw new Error('Address lookup failed.');
-                    const result = await response.json();
-                    if (result.display_name) {
-                        addressInput.value = result.display_name;
-                        status.textContent = 'Location saved. Review or edit the address below.';
-                    } else {
-                        status.textContent = 'Location saved. Enter your complete delivery address below.';
-                    }
-                } catch (error) {
-                    status.textContent = 'Location saved. Address lookup failed; enter the address below.';
-                    status.classList.remove('location-success');
-                    status.classList.add('location-error');
-                }
-            }
+            if (lookUpAddress) reverseGeocodeRegisterLocation(latitude, longitude);
+        }
 
+        registerMap.on('click', event => setRegisterLocationPin(event.latlng.lat, event.latlng.lng));
+        if (hasSavedLocation) {
+            setRegisterLocationPin(savedLatitude, savedLongitude, false);
+            window.registerLocationConfirmed = true;
+            registerLocationConfirm.disabled = true;
+            registerLocationConfirm.innerHTML = '<i class="fas fa-check" aria-hidden="true"></i> Location Confirmed';
+            registerLocationStatus.textContent = 'Saved location loaded. Confirm it again if you move the pin.';
+        }
+        window.setTimeout(() => registerMap.invalidateSize(), 100);
+
+        registerLocationConfirm.addEventListener('click', function() {
+            if (!registerLatitudeInput.value || !registerLongitudeInput.value) {
+                registerLocationStatus.textContent = 'Tap the map or use Locate Me to place your delivery pin.';
+                registerLocationStatus.className = 'help-text location-error';
+                return;
+            }
+            if (!registerAddressInput.value.trim()) {
+                registerAddressInput.focus();
+                registerLocationStatus.textContent = 'Enter your delivery address before confirming the location.';
+                registerLocationStatus.className = 'help-text location-error';
+                return;
+            }
+            window.registerLocationConfirmed = true;
+            registerLocationConfirm.disabled = true;
+            registerLocationConfirm.innerHTML = '<i class="fas fa-check" aria-hidden="true"></i> Location Confirmed';
+            registerLocationStatus.textContent = 'Location confirmed. You can create your account.';
+            registerLocationStatus.className = 'help-text location-success';
+        });
+
+        registerLocateButton.addEventListener('click', function() {
             if (!navigator.geolocation) {
-                status.textContent = 'Location is not supported by this browser. You can still enter your address manually.';
-                status.classList.add('location-error');
-                mapContainer.classList.add('visible');
-                registerMap = L.map(mapContainer).setView([14.4811, 120.9899], 14);
-                L.tileLayer(
-                    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-                    { maxZoom: 19 }
-                ).addTo(registerMap);
-                setTimeout(() => registerMap.invalidateSize(), 100);
+                registerLocationStatus.textContent = 'This browser does not support location. Tap the map to place your pin.';
+                registerLocationStatus.className = 'help-text location-error';
                 return;
             }
 
-            button.disabled = true;
-            buttonText.textContent = 'Locating...';
-            status.textContent = 'Waiting for location permission...';
-            status.classList.remove('location-error', 'location-success');
+            registerLocateButton.disabled = true;
+            registerLocateButtonText.textContent = 'Locating...';
+            registerLocationStatus.textContent = 'Waiting for location permission...';
+            registerLocationStatus.className = 'help-text';
 
             navigator.geolocation.getCurrentPosition(
                 function(position) {
-                    latitudeInput.value = position.coords.latitude.toFixed(6);
-                    longitudeInput.value = position.coords.longitude.toFixed(6);
-                    button.disabled = false;
-                    buttonText.textContent = 'Location Saved';
-                    status.textContent = 'Location saved. Loading the map...';
-                    status.classList.add('location-success');
-                    showLocationOnMap(position.coords.latitude, position.coords.longitude);
+                    const latitude = position.coords.latitude;
+                    const longitude = position.coords.longitude;
+                    registerMap.setView([latitude, longitude], 17);
+                    setRegisterLocationPin(latitude, longitude);
+                    registerLocateButton.disabled = false;
+                    registerLocateButtonText.textContent = 'Location Saved';
                 },
                 function(error) {
-                    button.disabled = false;
-                    buttonText.textContent = 'Locate Me';
+                    registerLocateButton.disabled = false;
+                    registerLocateButtonText.textContent = 'Locate Me';
+                    registerLocationStatus.className = 'help-text location-error';
                     if (error.code === error.PERMISSION_DENIED) {
-                        status.textContent = 'Location permission was denied. Allow location access in your browser and try again.';
+                        registerLocationStatus.textContent = 'Location permission was denied. Tap the map to place your pin.';
                     } else if (error.code === error.TIMEOUT) {
-                        status.textContent = 'Getting your location timed out. Please try again.';
+                        registerLocationStatus.textContent = 'Getting your location timed out. Please try again or tap the map.';
                     } else {
-                        status.textContent = 'Could not get your location. Please try again or enter your address manually.';
+                        registerLocationStatus.textContent = 'Could not get your location. Tap the map to place your pin.';
                     }
-                    status.classList.add('location-error');
                 },
                 { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
             );
+        });
+
+        registerAddressInput.addEventListener('input', function() {
+            document.getElementById('addressError').textContent = '';
+            if (!window.registerLocationConfirmed) return;
+            window.registerLocationConfirmed = false;
+            registerLocationConfirm.disabled = false;
+            registerLocationConfirm.innerHTML = '<i class="fas fa-map-marker-alt" aria-hidden="true"></i> Confirm Location';
+            registerLocationStatus.textContent = 'Address changed. Confirm the location again before continuing.';
+            registerLocationStatus.className = 'help-text';
         });
         
         // Clear errors on input
@@ -1453,6 +1499,32 @@
         .address-section-label .help-text {
             margin-top: 0;
         }
+        .register-profile-field {
+            display: grid;
+            gap: 0.4rem;
+            margin-top: 0.9rem;
+        }
+        .register-profile-field > label {
+            display: block;
+            margin-bottom: 0;
+            color: #334155;
+            font-size: 0.82rem;
+            font-weight: 600;
+        }
+        .register-profile-field > input {
+            box-sizing: border-box;
+            width: 100%;
+            min-height: 46px;
+            padding: 0.7rem 0.85rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 0.55rem;
+            background: #fff;
+            color: #1e293b;
+            font: inherit;
+        }
+        .register-profile-field .input-wrapper input {
+            min-height: 46px;
+        }
         .btn-register-locate {
             align-self: flex-start;
             margin-top: 0.65rem;
@@ -1471,17 +1543,30 @@
         #registerLocationStatus.location-success { color: #059669; }
         #registerLocationStatus.location-error { color: #dc2626; }
         .register-location-map {
-            display: none;
+            display: block;
             width: 100%;
-            height: 220px;
+            height: 260px;
             margin-top: 0.65rem;
-            border: 1.5px solid #bae6fd;
+            border: 1px solid #cbd5e1;
             border-radius: 0.65rem;
             overflow: hidden;
             background: #e2e8f0;
         }
-        .register-location-map.visible {
-            display: block;
+        .register-location-confirm {
+            width: 100%;
+            min-height: 44px;
+            margin-top: 0.6rem;
+            border: 0;
+            border-radius: 0.55rem;
+            color: #0369a1;
+            background: #e0f2fe;
+            font: inherit;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .register-location-confirm:disabled {
+            cursor: not-allowed;
+            opacity: 0.55;
         }
         .addr-sub-label {
             font-size: 0.78rem !important;

@@ -199,10 +199,10 @@ class EmailRegistrationForm(forms.Form):
         widget=forms.Textarea(attrs={'rows': 2, 'class': 'form-control', 'placeholder': 'Your delivery address'})
     )
     default_latitude = forms.DecimalField(
-        required=False, max_digits=9, decimal_places=6, min_value=-90, max_value=90
+        required=True, max_digits=9, decimal_places=6, min_value=-90, max_value=90
     )
     default_longitude = forms.DecimalField(
-        required=False, max_digits=9, decimal_places=6, min_value=-180, max_value=180
+        required=True, max_digits=9, decimal_places=6, min_value=-180, max_value=180
     )
     password1 = forms.CharField(
         widget=forms.PasswordInput(attrs={'class': 'form-control', 'placeholder': 'Create a password'}),

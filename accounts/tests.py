@@ -361,10 +361,10 @@ class UserProfileFixtureSignalTests(SimpleTestCase):
 
 
 class EmailRegistrationLocationTests(SimpleTestCase):
-    def test_registration_coordinates_are_optional(self):
+    def test_registration_coordinates_are_required(self):
         form = EmailRegistrationForm()
-        self.assertFalse(form.fields['default_latitude'].required)
-        self.assertFalse(form.fields['default_longitude'].required)
+        self.assertTrue(form.fields['default_latitude'].required)
+        self.assertTrue(form.fields['default_longitude'].required)
 
     def test_registration_coordinate_fields_enforce_geographic_ranges(self):
         form = EmailRegistrationForm()
