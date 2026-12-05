@@ -2629,7 +2629,7 @@ class CustomSocialAccountAdapterTests(SimpleTestCase):
             )
         )
 
-    def test_profile_modal_stays_hidden_when_all_contact_and_location_fields_exist(self):
+    def test_profile_completion_modal_stays_hidden_when_profile_is_complete(self):
         user = SimpleNamespace(
             pk=42,
             profile=SimpleNamespace(
@@ -2642,7 +2642,7 @@ class CustomSocialAccountAdapterTests(SimpleTestCase):
 
         self.assertFalse(views._customer_profile_completion_required(user))
 
-    def test_profile_modal_shows_when_profile_has_no_pin_without_signup_session(self):
+    def test_profile_completion_modal_shows_when_google_profile_has_no_pin(self):
         user = SimpleNamespace(
             pk=42,
             profile=SimpleNamespace(
@@ -2655,7 +2655,7 @@ class CustomSocialAccountAdapterTests(SimpleTestCase):
 
         self.assertTrue(views._customer_profile_completion_required(user))
 
-    def test_profile_modal_shows_when_profile_is_missing_phone_or_address(self):
+    def test_profile_completion_modal_shows_when_phone_and_address_are_missing(self):
         user = SimpleNamespace(
             pk=42,
             profile=SimpleNamespace(
@@ -2721,14 +2721,16 @@ class CustomSocialAccountAdapterTests(SimpleTestCase):
         )
         request.user = SimpleNamespace(pk=42, is_authenticated=True)
         request.session = {'google_profile_completion_user_id': 42}
-        profile = SimpleNamespace(save=Mock())
+        profile = SimpleNamespace(role='customer', save=Mock())
 
         with (
+            patch.object(UserProfile.objects, 'filter') as profile_filter,
             patch.object(
                 UserProfile.objects, 'get_or_create', return_value=(profile, False)
             ),
             patch.object(Consumer.objects, 'get_or_create'),
         ):
+            profile_filter.return_value.first.return_value = profile
             response = views.complete_google_profile(request)
 
         self.assertEqual(response.status_code, 200)
@@ -2760,7 +2762,7 @@ class CustomSocialAccountAdapterTests(SimpleTestCase):
 
         self.assertEqual(response.status_code, 403)
 
-    def test_profile_completion_allows_incomplete_google_profile_without_session_marker(self):
+    def test_profile_completion_allows_incomplete_customer_without_session_marker(self):
         request = RequestFactory().post(
             '/accounts/customer-dashboard/complete-google-profile/',
             {
@@ -2772,7 +2774,15 @@ class CustomSocialAccountAdapterTests(SimpleTestCase):
         )
         request.user = SimpleNamespace(pk=42, is_authenticated=True)
         request.session = {}
-        profile = SimpleNamespace(phone_number='', address='', save=Mock())
+        profile = SimpleNamespace(
+            role='customer',
+            phone_number='',
+            address='',
+            default_latitude=None,
+            default_longitude=None,
+            save=Mock(),
+        )
+
         with (
             patch.object(UserProfile.objects, 'filter') as profile_filter,
             patch.object(
@@ -2799,12 +2809,14 @@ class CustomSocialAccountAdapterTests(SimpleTestCase):
         request.user = SimpleNamespace(pk=42, is_authenticated=True)
         request.session = {}
         profile = SimpleNamespace(
+            role='customer',
             phone_number='09171234567',
             address='Existing address',
             default_latitude=None,
             default_longitude=None,
             save=Mock(),
         )
+
         with (
             patch.object(UserProfile.objects, 'filter') as profile_filter,
             patch.object(
@@ -2820,7 +2832,7 @@ class CustomSocialAccountAdapterTests(SimpleTestCase):
         self.assertEqual(profile.default_latitude, Decimal('14.123456'))
         self.assertEqual(profile.default_longitude, Decimal('121.123456'))
 
-    def test_profile_completion_without_session_allows_any_incomplete_profile(self):
+    def test_profile_completion_without_session_rejects_complete_customer(self):
         request = RequestFactory().post(
             '/accounts/customer-dashboard/complete-google-profile/',
             {
@@ -2833,25 +2845,18 @@ class CustomSocialAccountAdapterTests(SimpleTestCase):
         request.user = SimpleNamespace(pk=42, is_authenticated=True)
         request.session = {}
         profile = SimpleNamespace(
-            phone_number='',
-            address='',
-            default_latitude=None,
-            default_longitude=None,
-            save=Mock(),
+            role='customer',
+            phone_number='09171234567',
+            address='Existing address',
+            default_latitude=Decimal('14.123456'),
+            default_longitude=Decimal('121.123456'),
         )
 
-        with (
-            patch.object(UserProfile.objects, 'filter') as profile_filter,
-            patch.object(
-                UserProfile.objects, 'get_or_create', return_value=(profile, False)
-            ),
-            patch.object(Consumer.objects, 'get_or_create'),
-        ):
+        with patch.object(UserProfile.objects, 'filter') as profile_filter:
             profile_filter.return_value.first.return_value = profile
             response = views.complete_google_profile(request)
 
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(json.loads(response.content), {'success': True})
+        self.assertEqual(response.status_code, 403)
 
     def test_duplicate_email_shows_actionable_error_instead_of_crashing(self):
         duplicate_users = [User(pk=1), User(pk=2)]

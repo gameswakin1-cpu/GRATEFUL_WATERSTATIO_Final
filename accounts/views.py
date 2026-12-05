@@ -5904,9 +5904,7 @@ def customer_dashboard(request):
 
 
 
-    show_google_profile_modal = _customer_profile_completion_required(
-        request.user,
-    )
+    show_google_profile_modal = _customer_profile_completion_required(request.user)
 
     context = {
 
@@ -5973,8 +5971,11 @@ def complete_google_profile(request):
     if completion_user_id is not None and completion_user_id != request.user.pk:
         return JsonResponse({'error': 'Profile completion is not required.'}, status=403)
 
+    profile = UserProfile.objects.filter(user=request.user).first()
+    if profile and profile.role != 'customer':
+        return JsonResponse({'error': 'Profile completion is not required.'}, status=403)
+
     if completion_user_id != request.user.pk:
-        profile = UserProfile.objects.filter(user=request.user).first()
         profile_is_complete = (
             profile
             and profile.phone_number
