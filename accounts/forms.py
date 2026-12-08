@@ -1,11 +1,29 @@
 from django import forms
-from django.contrib.auth.forms import UserCreationForm, AuthenticationForm
+from django.contrib.auth.forms import (
+    AuthenticationForm,
+    PasswordResetForm,
+    UserCreationForm,
+)
 from django.contrib.auth.models import User
 from django.contrib.auth.hashers import make_password
+from allauth.socialaccount.models import SocialAccount
 from .models import UserProfile, Order, Message, Product, Sale, Category, MaintenanceTask, MaintenanceReport
 from django.core.validators import RegexValidator
 
 # ==================== REGULAR FORMS ====================
+
+class GoogleAccountPasswordResetForm(PasswordResetForm):
+    def get_users(self, email):
+        active_users = User._default_manager.filter(
+            email__iexact=email,
+            is_active=True,
+        )
+        return (
+            user for user in active_users
+            if user.has_usable_password()
+            or SocialAccount.objects.filter(user=user, provider='google').exists()
+        )
+
 
 class CustomUserCreationForm(UserCreationForm):
     email = forms.EmailField(required=True)

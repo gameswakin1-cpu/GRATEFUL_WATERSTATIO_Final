@@ -13,11 +13,13 @@ from django.core import mail
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import HttpResponse
+from django.contrib.sites.models import Site
 from django.template.loader import get_template
 from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
+from allauth.socialaccount.models import SocialAccount, SocialApp
 
 from allauth.core.exceptions import ImmediateHttpResponse
 from allauth.socialaccount.providers.google.views import GoogleOAuth2Adapter
@@ -1483,6 +1485,21 @@ class AuthenticationBrowserNavigationTests(SimpleTestCase):
     DEFAULT_FROM_EMAIL='support@example.com',
 )
 class PasswordResetFlowTests(TestCase):
+    def test_home_login_modal_opens_password_reset_form(self):
+        social_app = SocialApp.objects.create(
+            provider='google',
+            name='Google',
+            client_id='test-client-id',
+            secret='test-secret',
+        )
+        social_app.sites.add(Site.objects.get_current())
+
+        response = self.client.get(reverse('home'))
+
+        self.assertContains(response, 'openPasswordResetModal(); return false;')
+        self.assertContains(response, 'id="passwordResetForm"')
+        self.assertContains(response, reverse('password_reset'))
+
     def test_reset_email_link_sets_a_new_password(self):
         user = User.objects.create_user(
             username='reset-customer',
@@ -1519,6 +1536,27 @@ class PasswordResetFlowTests(TestCase):
         self.assertRedirects(response, reverse('password_reset_complete'))
         user.refresh_from_db()
         self.assertTrue(check_password('new-password-strong-123!', user.password))
+
+    def test_google_account_without_local_password_receives_reset_email(self):
+        user = User.objects.create_user(
+            username='google-customer',
+            email='google-customer@example.com',
+        )
+        user.set_unusable_password()
+        user.save(update_fields=['password'])
+        SocialAccount.objects.create(
+            user=user,
+            provider='google',
+            uid='google-customer-uid',
+        )
+
+        self.client.post(
+            reverse('password_reset'),
+            {'email': user.email},
+        )
+
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [user.email])
 
     def test_unknown_email_does_not_disclose_account_existence(self):
         response = self.client.post(

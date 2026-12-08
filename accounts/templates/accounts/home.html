@@ -352,7 +352,7 @@
                         <input type="checkbox" name="remember">
                         <span>Remember me</span>
                     </label>
-                    <a href="#" class="forgot-link">Forgot password?</a>
+                    <a href="#passwordResetModal" class="forgot-link" onclick="openPasswordResetModal(); return false;">Forgot password?</a>
                 </div>
                 <button type="submit" class="auth-btn-primary">Sign In</button>
             </form>
@@ -369,6 +369,34 @@
                 <span>Sign in with Google</span>
             </a>
             <p class="auth-switch">Don't have an account? <a href="#" onclick="closeLoginModal(); openRegisterModal(); return false;">Create an account</a></p>
+        </div>
+    </div>
+
+    <!-- Password Reset Modal -->
+    <div id="passwordResetModal" class="auth-modal">
+        <div class="auth-modal-content" role="dialog" aria-modal="true" aria-labelledby="passwordResetHeading">
+            <span class="auth-modal-close" onclick="closePasswordResetModal()" role="button" tabindex="0" aria-label="Close">&times;</span>
+            <div class="auth-modal-header">
+                <img src="{% static 'accounts/images/for login image.png' %}" alt="Grateful Water" class="auth-modal-logo">
+                <h2 id="passwordResetHeading">Forgot password?</h2>
+                <p id="passwordResetDescription">Enter the email address linked to your account and we'll send you a reset link.</p>
+            </div>
+            <form
+                method="POST"
+                action="{% url 'password_reset' %}"
+                data-success-url="{% url 'password_reset_done' %}"
+                class="auth-form"
+                id="passwordResetForm"
+            >
+                {% csrf_token %}
+                <div class="auth-form-group">
+                    <label for="passwordResetEmail"><i class="fas fa-envelope"></i> Email address</label>
+                    <input type="email" name="email" id="passwordResetEmail" placeholder="Enter your account email" required autocomplete="email">
+                </div>
+                <p id="passwordResetStatus" class="password-reset-status" role="status" aria-live="polite"></p>
+                <button type="submit" class="auth-btn-primary" id="passwordResetSubmit">Send reset link</button>
+            </form>
+            <p class="auth-switch"><a href="#" onclick="closePasswordResetModal(); openLoginModal(); return false;">Back to sign in</a></p>
         </div>
     </div>
 
@@ -718,6 +746,22 @@
         .auth-switch a:hover {
             text-decoration: underline;
         }
+        .password-reset-status {
+            display: none;
+            margin: 0;
+            padding: 0.75rem 1rem;
+            border-radius: 10px;
+            color: #166534;
+            background: #f0fdf4;
+            font-size: 0.875rem;
+        }
+        .password-reset-status:not(:empty) {
+            display: block;
+        }
+        .password-reset-status.is-error {
+            color: #b91c1c;
+            background: #fef2f2;
+        }
         @media (max-width: 640px) {
             .auth-modal-content {
                 padding: 1.5rem;
@@ -741,6 +785,25 @@
             document.getElementById('loginModal').classList.remove('active');
             document.body.style.overflow = '';
         }
+        function openPasswordResetModal() {
+            closeLoginModal();
+            const form = document.getElementById('passwordResetForm');
+            form.reset();
+            form.style.display = '';
+            document.getElementById('passwordResetHeading').textContent = 'Forgot password?';
+            document.getElementById('passwordResetDescription').textContent =
+                "Enter the email address linked to your account and we'll send you a reset link.";
+            const status = document.getElementById('passwordResetStatus');
+            status.textContent = '';
+            status.classList.remove('is-error');
+            document.getElementById('passwordResetModal').classList.add('active');
+            document.body.style.overflow = 'hidden';
+            document.getElementById('passwordResetEmail').focus();
+        }
+        function closePasswordResetModal() {
+            document.getElementById('passwordResetModal').classList.remove('active');
+            document.body.style.overflow = '';
+        }
         function openRegisterModal() {
             document.getElementById('registerModal').classList.add('active');
             document.body.style.overflow = 'hidden';
@@ -762,6 +825,48 @@
                 icon.classList.add('fa-eye');
             }
         }
+        document.getElementById('passwordResetForm').addEventListener('submit', async function(event) {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const button = document.getElementById('passwordResetSubmit');
+            const status = document.getElementById('passwordResetStatus');
+            const originalButtonText = button.textContent;
+            button.disabled = true;
+            button.textContent = 'Sending...';
+            status.textContent = '';
+            status.classList.remove('is-error');
+
+            try {
+                const response = await fetch(form.action, {
+                    method: 'POST',
+                    body: new FormData(form),
+                    credentials: 'same-origin',
+                });
+                const responseHtml = await response.text();
+                const resultPage = new DOMParser().parseFromString(responseHtml, 'text/html');
+                const responsePath = new URL(response.url).pathname;
+
+                if (response.ok && responsePath === form.dataset.successUrl) {
+                    form.style.display = 'none';
+                    document.getElementById('passwordResetHeading').textContent = 'Check your email';
+                    document.getElementById('passwordResetDescription').textContent =
+                        'If an account matches that email, a reset link has been sent. Check your inbox and spam folder.';
+                    return;
+                }
+
+                const error = resultPage.querySelector('.alert-error');
+                status.textContent = error
+                    ? error.textContent.trim()
+                    : 'We could not send the reset email. Please try again later.';
+                status.classList.add('is-error');
+            } catch (error) {
+                status.textContent = 'We could not send the reset email. Please try again later.';
+                status.classList.add('is-error');
+            } finally {
+                button.disabled = false;
+                button.textContent = originalButtonText;
+            }
+        });
         // Close modals when clicking outside
         document.addEventListener('click', function(e) {
             if (e.target.classList.contains('auth-modal')) {
