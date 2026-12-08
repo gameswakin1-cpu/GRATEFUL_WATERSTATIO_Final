@@ -5,14 +5,16 @@ from datetime import date, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, patch
+from urllib.parse import urlparse
 
 from django.contrib.auth.models import User
 from django.contrib.auth.hashers import check_password
+from django.core import mail
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import HttpResponse
 from django.template.loader import get_template
-from django.test import RequestFactory, SimpleTestCase, override_settings
+from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
@@ -1474,6 +1476,58 @@ class AuthenticationBrowserNavigationTests(SimpleTestCase):
         self.assertIn('no-store', response['Cache-Control'])
         self.assertEqual(response['Pragma'], 'no-cache')
         self.assertEqual(response['Expires'], '0')
+
+
+@override_settings(
+    EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+    DEFAULT_FROM_EMAIL='support@example.com',
+)
+class PasswordResetFlowTests(TestCase):
+    def test_reset_email_link_sets_a_new_password(self):
+        user = User.objects.create_user(
+            username='reset-customer',
+            email='customer@example.com',
+            password='old-password',
+        )
+
+        response = self.client.post(
+            reverse('password_reset'),
+            {'email': user.email},
+        )
+
+        self.assertRedirects(response, reverse('password_reset_done'))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [user.email])
+
+        reset_link = next(
+            line for line in mail.outbox[0].body.splitlines()
+            if line.startswith('http://')
+        )
+        reset_path = urlparse(reset_link).path
+        confirm_response = self.client.get(reset_path, follow=True)
+        self.assertEqual(confirm_response.status_code, 200)
+        reset_path = confirm_response.wsgi_request.path
+
+        response = self.client.post(
+            reset_path,
+            {
+                'new_password1': 'new-password-strong-123!',
+                'new_password2': 'new-password-strong-123!',
+            },
+        )
+
+        self.assertRedirects(response, reverse('password_reset_complete'))
+        user.refresh_from_db()
+        self.assertTrue(check_password('new-password-strong-123!', user.password))
+
+    def test_unknown_email_does_not_disclose_account_existence(self):
+        response = self.client.post(
+            reverse('password_reset'),
+            {'email': 'unknown@example.com'},
+        )
+
+        self.assertRedirects(response, reverse('password_reset_done'))
+        self.assertEqual(len(mail.outbox), 0)
 
 
 class DashboardNotificationsApiTests(SimpleTestCase):
