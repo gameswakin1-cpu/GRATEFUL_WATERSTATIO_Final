@@ -1299,6 +1299,9 @@
                                     <span class="status-text-return"><span class="status-dot" style="background:#f59e0b;"></span>Return</span>
                                 {% elif order.status == 'cancelled' %}
                                     <span class="status-text-cancelled"><span class="status-dot dot-cancelled"></span>Cancelled</span>
+                                    {% if order.cancellation_reason %}
+                                        <div class="text-muted" style="margin-top:.25rem;font-size:.75rem;">Reason: {{ order.cancellation_reason }}</div>
+                                    {% endif %}
                                 {% elif order.status == 'awaiting_payment' %}
                                     <select id="status-select-{{ order.id }}" class="table-status-select" data-current-status="{{ order.status }}" onchange="updateOrderStatus(event, {{ order.id }})">
                                         <option value="awaiting_payment" selected disabled>Awaiting Payment</option>

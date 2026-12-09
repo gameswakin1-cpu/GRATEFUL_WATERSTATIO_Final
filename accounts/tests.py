@@ -1859,6 +1859,56 @@ class PartialReturnSubmissionTests(SimpleTestCase):
         self.assertEqual(created_items[0].quantity, 1)
 
 
+class CustomerOrderCancellationTests(TestCase):
+    def setUp(self):
+        self.customer = User.objects.create_user(
+            username='cancel-customer',
+            password='test-password',
+        )
+        self.order = Order.objects.create(
+            customer=self.customer,
+            order_number='CANCEL-100',
+            total_amount=Decimal('70.00'),
+            delivery_address='Molino 3',
+        )
+        self.client.force_login(self.customer)
+
+    def test_cancellation_requires_non_blank_reason(self):
+        response = self.client.post(
+            reverse('cancel_order', args=[self.order.id]),
+            {'reason': '   '},
+        )
+
+        self.assertRedirects(
+            response,
+            reverse('customer_order_detail', args=[self.order.id]),
+        )
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, 'pending')
+        self.assertEqual(self.order.cancellation_reason, '')
+
+    def test_cancellation_saves_reason(self):
+        response = self.client.post(
+            reverse('cancel_order', args=[self.order.id]),
+            {'reason': 'Changed my mind'},
+        )
+
+        self.assertRedirects(
+            response,
+            reverse('customer_order_detail', args=[self.order.id]),
+        )
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, 'cancelled')
+        self.assertEqual(self.order.cancellation_reason, 'Changed my mind')
+
+    def test_get_request_does_not_cancel_order(self):
+        response = self.client.get(reverse('cancel_order', args=[self.order.id]))
+
+        self.assertEqual(response.status_code, 405)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, 'pending')
+
+
 class ReturnOrdersPageTests(SimpleTestCase):
     def test_staff_page_renders_return_request_list(self):
         request = RequestFactory().get(reverse('return_orders'))
