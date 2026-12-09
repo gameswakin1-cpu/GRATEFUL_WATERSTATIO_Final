@@ -1583,6 +1583,38 @@ class ManageOrdersCancellationCountTests(TestCase):
         self.assertEqual(response.status_code, 200)
 
 
+class LegacyOrderCancellationTests(TestCase):
+    def setUp(self):
+        self.customer = User.objects.create_user(
+            username='legacy-cancel-customer',
+            email='legacy-cancel@example.com',
+            password='test-password',
+        )
+        self.order = Order.objects.create(
+            customer=self.customer,
+            order_number='CANCEL-LEGACY-1',
+            total_amount=Decimal('100.00'),
+            delivery_address='Test delivery address',
+            status='pending',
+        )
+        self.client.force_login(self.customer)
+
+    def test_customer_can_cancel_pending_order_directly(self):
+        response = self.client.post(reverse('cancel_order', args=[self.order.pk]))
+
+        self.assertRedirects(
+            response,
+            reverse('customer_order_detail', args=[self.order.pk]),
+        )
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, 'cancelled')
+
+    def test_get_order_json_loads_without_cancellation_columns(self):
+        response = self.client.get(reverse('get_order_json', args=[self.order.pk]))
+
+        self.assertEqual(response.status_code, 200)
+
+
 class DashboardNotificationsApiTests(SimpleTestCase):
     def test_staff_dashboard_notifications_include_orders_stock_and_messages(self):
         user = SimpleNamespace(

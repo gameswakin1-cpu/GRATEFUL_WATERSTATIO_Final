@@ -694,9 +694,12 @@
                     <i class="fas fa-arrow-left"></i> Back to Orders
                 </a>
                 {% if order.status == 'pending' %}
-                <a href="{% url 'cancel_order' order.id %}" class="btn-order" onclick="return confirm('Are you sure you want to cancel this order?')">
-                    <i class="fas fa-times-circle"></i> Cancel Order
-                </a>
+                <form method="post" action="{% url 'cancel_order' order.id %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn-order" onclick="return confirm('Are you sure you want to cancel this order?')">
+                        <i class="fas fa-times-circle"></i> Cancel Order
+                    </button>
+                </form>
                 {% endif %}
             </div>
 

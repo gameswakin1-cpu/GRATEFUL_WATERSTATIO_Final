@@ -7514,10 +7514,6 @@ def manage_orders(request):
             filter=Q(return_request__isnull=False),
         ),
         cancelled_orders_count=Count('id', filter=Q(status='cancelled')),
-        cancellation_requests_count=Count(
-            'id',
-            filter=Q(cancellation_status='pending'),
-        ),
     )
 
 
@@ -12186,64 +12182,20 @@ def inspect_return_request(request, return_request_id):
 @require_POST
 def cancel_order(request, order_id):
     order = get_object_or_404(Order, id=order_id, customer=request.user)
-    reason = request.POST.get('reason', '').strip()
-
-    if not reason:
-        messages.error(request, 'Please provide a reason for cancelling your order.')
-    elif len(reason) > 1000:
-        messages.error(request, 'Cancellation reasons must be 1,000 characters or fewer.')
-    elif order.status != 'pending':
-        messages.error(request, 'Only pending orders can be submitted for cancellation.')
-    elif order.cancellation_status == 'pending':
-        messages.info(request, 'Your cancellation request is already awaiting review.')
-    elif order.cancellation_status == 'approved' or order.status == 'cancelled':
-        messages.info(request, 'This order has already been cancelled.')
-    else:
-        order.cancellation_status = 'pending'
-        order.cancellation_reason = reason
-        order.save(update_fields=[
-            'cancellation_status',
-            'cancellation_reason',
-            'updated_at',
-        ])
+    if order.status == 'pending':
+        order.status = 'cancelled'
+        order.save(update_fields=['status', 'updated_at'])
         messages.success(
             request,
-            'Your cancellation request was sent to the admin for review.',
+            f'Order #{order.order_number} has been cancelled successfully.',
+        )
+    else:
+        messages.error(
+            request,
+            'Only pending orders can be cancelled.',
         )
 
     return redirect('customer_order_detail', order_id=order.id)
-
-
-@admin_required
-@require_POST
-def review_order_cancellation(request, order_id):
-    order = get_object_or_404(Order, id=order_id)
-    action = request.POST.get('action')
-
-    if action not in ('approve', 'reject'):
-        messages.error(request, 'Invalid cancellation review action.')
-    elif order.cancellation_status != 'pending':
-        messages.error(request, 'This cancellation request is no longer pending.')
-    elif action == 'approve' and order.status != 'pending':
-        messages.error(
-            request,
-            'This order is no longer pending and cannot be cancelled through this request.',
-        )
-    else:
-        order.cancellation_status = 'approved' if action == 'approve' else 'rejected'
-        update_fields = ['cancellation_status', 'updated_at']
-        if action == 'approve':
-            order.status = 'cancelled'
-            update_fields.append('status')
-        order.save(update_fields=update_fields)
-        messages.success(
-            request,
-            'Cancellation request approved.'
-            if action == 'approve'
-            else 'Cancellation request rejected.',
-        )
-
-    return redirect(f'{reverse("manage_orders")}?status=cancellation_requests')
 
 
 # ===================== CUSTOMER PROFILE =====================
