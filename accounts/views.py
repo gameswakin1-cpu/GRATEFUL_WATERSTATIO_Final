@@ -12178,7 +12178,6 @@ def inspect_return_request(request, return_request_id):
 
 
 
-@require_POST
 def cancel_order(request, order_id):
 
 
@@ -12196,11 +12195,6 @@ def cancel_order(request, order_id):
 
 
     order = get_object_or_404(Order, id=order_id, customer=request.user)
-
-    reason = request.POST.get('reason', '').strip()
-    if order.status == 'pending' and not reason:
-        messages.error(request, 'Please provide a reason for cancelling this order.')
-        return redirect('customer_order_detail', order_id=order.id)
 
 
 
@@ -12233,8 +12227,37 @@ def cancel_order(request, order_id):
 
 
     if order.status == 'pending':
-        order.cancellation_reason = reason
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
         order.status = 'cancelled'
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
         order.save()
 
 

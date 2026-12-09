@@ -398,7 +398,6 @@ class Order(models.Model):
     delivery_fee_requires_approval = models.BooleanField(default=False)
     total_amount = models.DecimalField(max_digits=10, decimal_places=2)
     status = models.CharField(max_length=20, choices=ORDER_STATUS, default='pending')
-    cancellation_reason = models.TextField(blank=True, default='')
     delivery_address = models.TextField()
     delivery_date = models.DateTimeField(null=True, blank=True)
     notes = models.TextField(blank=True)
