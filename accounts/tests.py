@@ -2609,6 +2609,97 @@ class OnTheWayRiderAssignmentTests(SimpleTestCase):
         order.save.assert_not_called()
 
 
+class OrderCancellationRequestTests(SimpleTestCase):
+    def setUp(self):
+        self.customer = SimpleNamespace(
+            is_authenticated=True,
+            profile=SimpleNamespace(role='customer'),
+        )
+        self.admin = SimpleNamespace(
+            is_authenticated=True,
+            profile=SimpleNamespace(role='admin'),
+        )
+        self.order = SimpleNamespace(
+            id=7,
+            status='pending',
+            cancellation_status='none',
+            cancellation_reason='',
+            customer=self.customer,
+            save=Mock(),
+        )
+
+    def test_customer_must_submit_a_reason(self):
+        request = RequestFactory().post(
+            '/accounts/customer/cancel-order/7/',
+            {'reason': '   '},
+        )
+        request.user = self.customer
+
+        with (
+            patch.object(views, 'get_object_or_404', return_value=self.order),
+            patch.object(views.messages, 'error'),
+        ):
+            response = views.cancel_order(request, order_id=7)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.order.cancellation_status, 'none')
+        self.order.save.assert_not_called()
+
+    def test_customer_request_stores_reason_without_cancelling_order(self):
+        request = RequestFactory().post(
+            '/accounts/customer/cancel-order/7/',
+            {'reason': 'I placed the order by mistake.'},
+        )
+        request.user = self.customer
+
+        with (
+            patch.object(views, 'get_object_or_404', return_value=self.order),
+            patch.object(views.messages, 'success'),
+        ):
+            response = views.cancel_order(request, order_id=7)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.order.status, 'pending')
+        self.assertEqual(self.order.cancellation_status, 'pending')
+        self.assertEqual(self.order.cancellation_reason, 'I placed the order by mistake.')
+
+    def test_admin_approval_cancels_the_order(self):
+        self.order.cancellation_status = 'pending'
+        request = RequestFactory().post(
+            '/accounts/orders/7/cancellation/review/',
+            {'action': 'approve'},
+        )
+        request.user = self.admin
+
+        with (
+            patch.object(views, 'get_object_or_404', return_value=self.order),
+            patch.object(views.messages, 'success'),
+        ):
+            response = views.review_order_cancellation(request, order_id=7)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.order.status, 'cancelled')
+        self.assertEqual(self.order.cancellation_status, 'approved')
+
+    def test_admin_rejection_keeps_order_pending(self):
+        self.order.cancellation_status = 'pending'
+        request = RequestFactory().post(
+            '/accounts/orders/7/cancellation/review/',
+            {'action': 'reject'},
+        )
+        request.user = self.admin
+
+        with (
+            patch.object(views, 'get_object_or_404', return_value=self.order),
+            patch.object(views.messages, 'success'),
+        ):
+            response = views.review_order_cancellation(request, order_id=7)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.order.status, 'pending')
+        self.assertEqual(self.order.cancellation_status, 'rejected')
+
+
 class OrderNumberGenerationTests(SimpleTestCase):
     def test_new_numbers_skip_sales_left_by_deleted_orders(self):
         order_queryset = MagicMock()
