@@ -1568,6 +1568,21 @@ class PasswordResetFlowTests(TestCase):
         self.assertEqual(len(mail.outbox), 0)
 
 
+class ManageOrdersCancellationCountTests(TestCase):
+    def test_manage_orders_aggregates_cancellation_requests(self):
+        staff_user = User.objects.create_user(
+            username='orders-staff',
+            password='test-password',
+        )
+        staff_user.profile.role = 'staff'
+        staff_user.profile.save(update_fields=['role'])
+        self.client.force_login(staff_user)
+
+        response = self.client.get(reverse('manage_orders'))
+
+        self.assertEqual(response.status_code, 200)
+
+
 class DashboardNotificationsApiTests(SimpleTestCase):
     def test_staff_dashboard_notifications_include_orders_stock_and_messages(self):
         user = SimpleNamespace(

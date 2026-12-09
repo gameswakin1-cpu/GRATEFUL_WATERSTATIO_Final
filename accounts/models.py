@@ -423,6 +423,17 @@ class Order(models.Model):
     # Map coordinates from Leaflet picker
     delivery_lat = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     delivery_lng = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    cancellation_reason = models.TextField(blank=True)
+    cancellation_status = models.CharField(
+        max_length=10,
+        choices=(
+            ('none', 'No request'),
+            ('pending', 'Pending review'),
+            ('approved', 'Approved'),
+            ('rejected', 'Rejected'),
+        ),
+        default='none',
+    )
 
     @property
     def has_coordinates(self):
