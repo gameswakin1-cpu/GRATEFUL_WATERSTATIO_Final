@@ -4076,8 +4076,22 @@ def rider_dashboard(request):
 
 
         rider=request.user,
-        status__in=['pending', 'processing', 'send-to-rider', 'out_for_delivery', 'rider_accepted'],
-        cancellation_status__in=['none', 'rejected'],
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        status__in=['pending', 'processing', 'send-to-rider', 'out_for_delivery', 'rider_accepted']
 
 
 
@@ -7475,9 +7489,7 @@ def manage_orders(request):
 
     if status_filter:
 
-        if status_filter == 'cancellation_requests':
-            orders = orders.filter(cancellation_status='pending')
-        elif status_filter == 'return':
+        if status_filter == 'return':
             orders = orders.filter(return_request__isnull=False)
         elif status_filter == 'delivered':
             orders = orders.filter(status='delivered', return_request__isnull=True)
@@ -8016,7 +8028,6 @@ def manage_orders(request):
         'in_progress_count': tab_counts['in_progress_count'],
         'return_orders_count': tab_counts['return_orders_count'],
         'cancelled_orders_count': tab_counts['cancelled_orders_count'],
-        'cancellation_requests_count': tab_counts['cancellation_requests_count'],
         'processing_count': processing_count,
 
 
@@ -8210,13 +8221,6 @@ def update_order_status(request, order_id):
 
 
         is_ajax = request.headers.get('Content-Type') == 'application/json'
-
-        if order.cancellation_status == 'pending':
-            error = 'This order has a pending cancellation request for admin review.'
-            if is_ajax:
-                return JsonResponse({'success': False, 'error': error}, status=409)
-            messages.error(request, error)
-            return redirect('manage_orders')
 
 
 
@@ -13664,8 +13668,7 @@ def rider_accept_order(request, order_id):
 
 
 
-        status__in=['pending', 'send-to-rider', 'out_for_delivery'],
-        cancellation_status__in=['none', 'rejected'],
+        status__in=['pending', 'send-to-rider', 'out_for_delivery']
 
 
 
@@ -13937,8 +13940,7 @@ def rider_mark_out_for_delivery(request, order_id):
 
 
 
-        status__in=['pending', 'processing', 'send-to-rider', 'rider_accepted'],
-        cancellation_status__in=['none', 'rejected'],
+        status__in=['pending', 'processing', 'send-to-rider', 'rider_accepted']
 
 
 
@@ -14491,15 +14493,6 @@ def rider_update_order_status(request, order_id):
 
 
     order = get_object_or_404(Order, id=order_id, rider=request.user)
-
-    if order.cancellation_status == 'pending':
-        return JsonResponse(
-            {
-                'success': False,
-                'error': 'This order has a pending cancellation request for admin review.',
-            },
-            status=409,
-        )
 
 
 
@@ -15155,12 +15148,7 @@ def rider_mark_delivered(request, order_id=None):
 
 
 
-        order = Order.objects.get(
-            id=order_id,
-            rider=request.user,
-            status__in=['pending', 'processing', 'send-to-rider', 'out_for_delivery', 'rider_accepted'],
-            cancellation_status__in=['none', 'rejected'],
-        )
+        order = Order.objects.get(id=order_id, rider=request.user, status__in=['pending', 'processing', 'send-to-rider', 'out_for_delivery', 'rider_accepted'])
 
 
 

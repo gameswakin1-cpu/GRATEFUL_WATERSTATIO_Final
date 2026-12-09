@@ -193,7 +193,6 @@ urlpatterns = [
 
 
     path('customer/cancel-order/<int:order_id>/', views.cancel_order, name='cancel_order'),
-    path('orders/<int:order_id>/cancellation/review/', views.review_order_cancellation, name='review_order_cancellation'),
 
 
 
