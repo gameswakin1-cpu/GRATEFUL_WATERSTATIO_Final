@@ -1192,11 +1192,6 @@
                 Pending
                 {% if pending_count > 0 %}<span class="tab-count">{{ pending_count }}</span>{% endif %}
             </a>
-            <a href="?{% if request.GET.search %}search={{ request.GET.search }}&{% endif %}status=cancellation_requests&page=1"
-               class="status-tab {% if request.GET.status == 'cancellation_requests' %}active{% endif %}">
-                Cancellation Requests
-                {% if cancellation_requests_count > 0 %}<span class="tab-count">{{ cancellation_requests_count }}</span>{% endif %}
-            </a>
             <a href="?{% if request.GET.search %}search={{ request.GET.search }}&{% endif %}status=out_for_delivery&page=1"
                class="status-tab {% if request.GET.status == 'out_for_delivery' or request.GET.status == 'processing' or request.GET.status == 'choose_rider' or request.GET.status == 'rider_accepted' or request.GET.status == 'send-to-rider' %}active{% endif %}">
                 In Progress
@@ -1300,9 +1295,7 @@
 
                             <!-- Status -->
                             <td>
-                                {% if order.cancellation_status == 'pending' %}
-                                    <span class="status-text-pending"><span class="status-dot dot-pending"></span>Cancellation Review</span>
-                                {% elif order.return_request %}
+                                {% if order.return_request %}
                                     <span class="status-text-return"><span class="status-dot" style="background:#f59e0b;"></span>Return</span>
                                 {% elif order.status == 'cancelled' %}
                                     <span class="status-text-cancelled"><span class="status-dot dot-cancelled"></span>Cancelled</span>
@@ -1363,28 +1356,7 @@
 
                             <!-- Action -->
                             <td>
-                                {% if order.cancellation_status == 'pending' %}
-                                    <div style="min-width:220px;max-width:320px;padding:.7rem;border:1px solid #fcd34d;border-radius:8px;background:#fffbeb;">
-                                        <strong style="color:#92400e;">Customer cancellation reason</strong>
-                                        <p style="margin:.4rem 0 .65rem;white-space:pre-wrap;overflow-wrap:anywhere;">{{ order.cancellation_reason }}</p>
-                                        {% if request.user.profile.role == 'admin' %}
-                                        <div style="display:flex;gap:.4rem;flex-wrap:wrap;">
-                                            <form method="post" action="{% url 'review_order_cancellation' order.id %}">
-                                                {% csrf_token %}
-                                                <input type="hidden" name="action" value="approve">
-                                                <button type="submit" class="return-approve-button">Approve cancellation</button>
-                                            </form>
-                                            <form method="post" action="{% url 'review_order_cancellation' order.id %}">
-                                                {% csrf_token %}
-                                                <input type="hidden" name="action" value="reject">
-                                                <button type="submit" class="return-reject-button">Reject</button>
-                                            </form>
-                                        </div>
-                                        {% else %}
-                                        <span style="font-size:.82rem;color:#92400e;">Waiting for admin review</span>
-                                        {% endif %}
-                                    </div>
-                                {% elif order.return_request %}
+                                {% if order.return_request %}
                                     <button type="button" class="btn-view-link btn-view-return"
                                         data-return-content-id="return-content-{{ order.id }}"
                                         aria-label="View return request">

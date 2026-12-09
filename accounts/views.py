@@ -7489,9 +7489,7 @@ def manage_orders(request):
 
     if status_filter:
 
-        if status_filter == 'cancellation_requests':
-            orders = orders.filter(cancellation_status='pending')
-        elif status_filter == 'return':
+        if status_filter == 'return':
             orders = orders.filter(return_request__isnull=False)
         elif status_filter == 'delivered':
             orders = orders.filter(status='delivered', return_request__isnull=True)
@@ -8030,7 +8028,6 @@ def manage_orders(request):
         'in_progress_count': tab_counts['in_progress_count'],
         'return_orders_count': tab_counts['return_orders_count'],
         'cancelled_orders_count': tab_counts['cancelled_orders_count'],
-        'cancellation_requests_count': tab_counts['cancellation_requests_count'],
         'processing_count': processing_count,
 
 
@@ -8224,13 +8221,6 @@ def update_order_status(request, order_id):
 
 
         is_ajax = request.headers.get('Content-Type') == 'application/json'
-
-        if order.cancellation_status == 'pending':
-            error = 'This order has a pending cancellation request for admin review.'
-            if is_ajax:
-                return JsonResponse({'success': False, 'error': error}, status=409)
-            messages.error(request, error)
-            return redirect('manage_orders')
 
 
 
@@ -12192,70 +12182,308 @@ def inspect_return_request(request, return_request_id):
 
 
 
-@customer_required
-@require_POST
 def cancel_order(request, order_id):
-    order = get_object_or_404(Order, id=order_id, customer=request.user)
-    reason = request.POST.get('reason', '').strip()
 
-    if not reason:
-        messages.error(request, 'Please provide a reason for cancelling your order.')
-    elif len(reason) > 1000:
-        messages.error(request, 'Cancellation reasons must be 1,000 characters or fewer.')
-    elif order.cancellation_status == 'pending':
-        messages.info(request, 'Your cancellation request is already awaiting review.')
-    elif order.cancellation_status == 'approved' or order.status == 'cancelled':
-        messages.info(request, 'This order has already been cancelled.')
-    elif order.status != 'pending':
-        messages.error(request, 'Only pending orders can be submitted for cancellation.')
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    order = get_object_or_404(Order, id=order_id, customer=request.user)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    if order.status == 'pending':
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        order.status = 'cancelled'
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        order.save()
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        messages.success(request, f'Order #{order.order_number} has been cancelled successfully.')
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    elif order.status == 'out_for_delivery':
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        messages.error(request, 'Cannot cancel order: Order is already out for delivery.')
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    elif order.status == 'delivered':
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        messages.error(request, 'Cannot cancel order: Order has already been delivered.')
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    elif order.status == 'cancelled':
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        messages.info(request, 'Order has already been cancelled.')
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     else:
-        order.cancellation_status = 'pending'
-        order.cancellation_reason = reason
-        order.save(update_fields=[
-            'cancellation_status',
-            'cancellation_reason',
-            'updated_at',
-        ])
-        messages.success(
-            request,
-            'Your cancellation request was sent to the admin for review.',
-        )
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        messages.error(request, 'Cannot cancel order: Order is being processed.')
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     return redirect('customer_order_detail', order_id=order.id)
 
 
-@admin_required
-@require_POST
-def review_order_cancellation(request, order_id):
-    order = get_object_or_404(Order, id=order_id)
-    action = request.POST.get('action')
 
-    if action not in ('approve', 'reject'):
-        messages.error(request, 'Invalid cancellation review action.')
-    elif order.cancellation_status != 'pending':
-        messages.error(request, 'This cancellation request is no longer pending.')
-    elif action == 'approve' and order.status != 'pending':
-        messages.error(
-            request,
-            'This order is no longer pending and cannot be cancelled through this request.',
-        )
-    else:
-        order.cancellation_status = (
-            'approved' if action == 'approve' else 'rejected'
-        )
-        update_fields = ['cancellation_status', 'updated_at']
-        if action == 'approve':
-            order.status = 'cancelled'
-            update_fields.append('status')
-        order.save(update_fields=update_fields)
-        messages.success(
-            request,
-            'Cancellation request approved.'
-            if action == 'approve'
-            else 'Cancellation request rejected.',
-        )
 
-    return redirect(f'{reverse("manage_orders")}?status=cancellation_requests')
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 # ===================== CUSTOMER PROFILE =====================
@@ -13680,8 +13908,7 @@ def rider_accept_order(request, order_id):
 
 
 
-        status__in=['pending', 'send-to-rider', 'out_for_delivery'],
-        cancellation_status__in=['none', 'rejected'],
+        status__in=['pending', 'send-to-rider', 'out_for_delivery']
 
 
 
@@ -13953,8 +14180,7 @@ def rider_mark_out_for_delivery(request, order_id):
 
 
 
-        status__in=['pending', 'processing', 'send-to-rider', 'rider_accepted'],
-        cancellation_status__in=['none', 'rejected'],
+        status__in=['pending', 'processing', 'send-to-rider', 'rider_accepted']
 
 
 
@@ -14507,15 +14733,6 @@ def rider_update_order_status(request, order_id):
 
 
     order = get_object_or_404(Order, id=order_id, rider=request.user)
-
-    if order.cancellation_status == 'pending':
-        return JsonResponse(
-            {
-                'success': False,
-                'error': 'This order has a pending cancellation request for admin review.',
-            },
-            status=409,
-        )
 
 
 
@@ -15171,12 +15388,7 @@ def rider_mark_delivered(request, order_id=None):
 
 
 
-        order = Order.objects.get(
-            id=order_id,
-            rider=request.user,
-            status__in=['pending', 'processing', 'send-to-rider', 'out_for_delivery', 'rider_accepted'],
-            cancellation_status__in=['none', 'rejected'],
-        )
+        order = Order.objects.get(id=order_id, rider=request.user, status__in=['pending', 'processing', 'send-to-rider', 'out_for_delivery', 'rider_accepted'])
 
 
 
