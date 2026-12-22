@@ -19190,6 +19190,41 @@ def start_conversation(request, user_id):
 
 @login_required
 @require_POST
+@role_required(['admin', 'staff'])
+def staff_admin_order_message(request, order_id):
+    """Send an admin or staff comment about an order to its customer."""
+    order = get_object_or_404(Order, id=order_id)
+    content = request.POST.get('content', '').strip()
+    if not content:
+        return JsonResponse({'success': False, 'error': 'Comment cannot be empty.'}, status=400)
+
+    conversation = Conversation.objects.filter(
+        participants=request.user,
+        is_active=True,
+    ).filter(participants=order.customer).first()
+
+    if not conversation:
+        conversation = Conversation.objects.create(is_active=True)
+        conversation.participants.add(request.user, order.customer)
+
+    message = Message.objects.create(
+        conversation=conversation,
+        sender=request.user,
+        order=order,
+        content=content,
+    )
+    conversation.save(update_fields=['updated_at'])
+
+    return JsonResponse({
+        'success': True,
+        'message': message.content,
+        'order': _message_order_payload(order),
+        'conversation_url': reverse('conversation_detail', kwargs={'conv_id': conversation.id}),
+    })
+
+
+@login_required
+@require_POST
 def rider_order_message(request, order_id):
     """Send a rider's delivery message to the customer assigned to an order."""
     order = get_object_or_404(Order, id=order_id, rider=request.user)

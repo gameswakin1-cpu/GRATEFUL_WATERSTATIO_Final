@@ -1246,6 +1246,13 @@
                                 {% if order.customer.profile.phone_number %}
                                 <br><small class="text-muted"><i class="fas fa-phone"></i> <a href="tel:{{ order.customer.profile.phone_number }}">{{ order.customer.profile.phone_number }}</a></small>
                                 {% endif %}
+                                <form class="staff-admin-order-message-form" data-order-id="{{ order.id }}" action="{% url 'staff_admin_order_message' order.id %}" style="display:flex; gap:.35rem; align-items:center; margin-top:.45rem; max-width:220px;">
+                                    {% csrf_token %}
+                                    <input type="text" name="content" placeholder="Comment to customer..." aria-label="Comment for order #{{ order.order_number }}" maxlength="2000" autocomplete="off" style="min-width:0; flex:1; height:32px; border:1px solid #dbe3ef; border-radius:6px; padding:.35rem .5rem; font-size:.78rem;">
+                                    <button type="submit" title="Send comment" aria-label="Send comment" style="width:32px; height:32px; border:none; border-radius:6px; background:#2563eb; color:white; cursor:pointer;">
+                                        <i class="fas fa-paper-plane"></i>
+                                    </button>
+                                </form>
                             </td>
 
                             <!-- Date -->
@@ -1681,6 +1688,47 @@
     /* ── Modal helpers ── */
     function openModal(id)  { document.getElementById(id).style.display = 'flex'; }
     function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+    document.addEventListener('submit', async event => {
+        const form = event.target.closest('.staff-admin-order-message-form');
+        if (!form) return;
+        event.preventDefault();
+
+        const input = form.querySelector('input[name="content"]');
+        const button = form.querySelector('button[type="submit"]');
+        const content = input.value.trim();
+        if (!content) {
+            input.focus();
+            return;
+        }
+
+        input.disabled = true;
+        button.disabled = true;
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST',
+                headers: {
+                    'X-CSRFToken': getCookie('csrftoken'),
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: new URLSearchParams({ content }),
+            });
+            const data = await response.json();
+            if (!response.ok || !data.success) {
+                throw new Error(data.error || 'Failed to send comment.');
+            }
+
+            input.value = '';
+            input.placeholder = 'Comment sent';
+            setTimeout(() => { input.placeholder = 'Comment to customer...'; }, 1800);
+        } catch (error) {
+            alert(error.message || 'Failed to send comment.');
+        } finally {
+            input.disabled = false;
+            button.disabled = false;
+        }
+    });
     window.addEventListener('click', e => {
         document.querySelectorAll('.modal').forEach(m => { if (e.target === m) m.style.display = 'none'; });
     });

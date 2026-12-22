@@ -306,6 +306,12 @@ urlpatterns = [
 
          name='rider_order_message'),
 
+    path('orders/<int:order_id>/message/',
+
+         views.staff_admin_order_message,
+
+         name='staff_admin_order_message'),
+
 
 
 
