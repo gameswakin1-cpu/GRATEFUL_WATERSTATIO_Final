@@ -418,7 +418,11 @@
                                 <td>
                                     <div class="customer-name">{{ order.customer.first_name }} {{ order.customer.last_name }}</div>
                                     <div class="customer-phone">
-                                        <i class="fas fa-phone"></i> {{ order.customer.profile.phone_number|default:"N/A" }}
+                                        {% if order.customer.profile.phone_number %}
+                                        <i class="fas fa-phone"></i> <a href="tel:{{ order.customer.profile.phone_number }}">{{ order.customer.profile.phone_number }}</a>
+                                        {% else %}
+                                        <i class="fas fa-phone"></i> N/A
+                                        {% endif %}
                                     </div>
                                 </td>
                                 <td>

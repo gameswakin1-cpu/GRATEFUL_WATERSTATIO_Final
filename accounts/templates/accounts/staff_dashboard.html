@@ -775,7 +775,12 @@
                     {% for sale in recent_pos_sales %}
                      <tr>
                         <td>{{ sale.created_at|time:"H:i" }}</td>
-                        <td>{% if sale.customer %}{{ sale.customer.get_full_name|default:sale.customer.username }}{% else %}Walk-in{% endif %}</td>
+                        <td>
+                            {% if sale.customer %}
+                                {{ sale.customer.get_full_name|default:sale.customer.username }}
+                                {% if sale.customer.profile.phone_number %}<br><small><i class="fas fa-phone"></i> <a href="tel:{{ sale.customer.profile.phone_number }}">{{ sale.customer.profile.phone_number }}</a></small>{% endif %}
+                            {% else %}Walk-in{% endif %}
+                        </td>
                         <td>{{ sale.items.count }}</td>
                         <td><strong>₱{{ sale.total_amount|floatformat:2 }}</strong></td>
                         <td>

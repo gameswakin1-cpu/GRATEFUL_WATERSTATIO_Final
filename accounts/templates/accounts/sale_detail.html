@@ -520,7 +520,7 @@
                             <span class="info-value">
                                 {% if sale.customer %}
                                     {{ sale.customer.get_full_name|default:sale.customer.username }}
-                                    <br><small><i class="fas fa-phone"></i> {{ sale.customer.profile.phone_number|default:"N/A" }}</small>
+                                    {% if sale.customer.profile.phone_number %}<br><small><i class="fas fa-phone"></i> <a href="tel:{{ sale.customer.profile.phone_number }}">{{ sale.customer.profile.phone_number }}</a></small>{% else %}<br><small><i class="fas fa-phone"></i> N/A</small>{% endif %}
                                 {% else %}
                                     <em>Walk-in Customer</em>
                                 {% endif %}

@@ -1243,7 +1243,9 @@
                             <!-- Customer -->
                             <td>
                                 <strong>{{ order.customer.get_full_name|default:order.customer.username }}</strong>
-                                <br><small class="text-muted">{{ order.customer.profile.phone_number }}</small>
+                                {% if order.customer.profile.phone_number %}
+                                <br><small class="text-muted"><i class="fas fa-phone"></i> <a href="tel:{{ order.customer.profile.phone_number }}">{{ order.customer.profile.phone_number }}</a></small>
+                                {% endif %}
                             </td>
 
                             <!-- Date -->
@@ -1366,7 +1368,7 @@
                                         <section class="return-request-customer">
                                             <div class="return-section-heading"><i class="fas fa-user"></i> Customer Information</div>
                                             <strong class="return-customer-name">{{ order.customer.get_full_name|default:order.customer.username }}</strong>
-                                            <div class="return-customer-line"><i class="fas fa-phone-alt"></i><span>{{ order.customer.profile.phone_number|default:"No phone number" }}</span></div>
+                                            <div class="return-customer-line"><i class="fas fa-phone-alt"></i>{% if order.customer.profile.phone_number %}<a href="tel:{{ order.customer.profile.phone_number }}">{{ order.customer.profile.phone_number }}</a>{% else %}<span>No phone number</span>{% endif %}</div>
                                             <div class="return-customer-line"><i class="fas fa-map-marker-alt"></i><span>{{ order.delivery_address|default:"No address" }}</span></div>
                                         </section>
                                         <section class="return-request-products">

@@ -1517,7 +1517,11 @@
                             <span class="return-pickup-state">{{ return_request.get_pickup_status_display }}</span>
                         </div>
                         <p><i class="fas fa-user" aria-hidden="true"></i><strong>{{ return_request.order.customer.get_full_name|default:return_request.order.customer.username }}</strong></p>
-                        <p><i class="fas fa-phone" aria-hidden="true"></i>{{ return_request.order.customer.profile.phone_number|default:"No phone number" }}</p>
+                        {% if return_request.order.customer.profile.phone_number %}
+                        <p><i class="fas fa-phone" aria-hidden="true"></i><a href="tel:{{ return_request.order.customer.profile.phone_number }}">{{ return_request.order.customer.profile.phone_number }}</a></p>
+                        {% else %}
+                        <p><i class="fas fa-phone" aria-hidden="true"></i> No phone number</p>
+                        {% endif %}
                         <p><i class="fas fa-map-marker-alt" aria-hidden="true"></i>{{ return_request.order.delivery_address }}</p>
                         <p><i class="fas fa-comment-alt" aria-hidden="true"></i>{{ return_request.get_reason_display }}{% if return_request.details %}: {{ return_request.details }}{% endif %}</p>
                         {% if return_request.review_notes %}
@@ -1571,7 +1575,11 @@
                         </div>
                         <div class="delivery-card-body" {% if order.status == 'send-to-rider' or order.status == 'rider_accepted' or order.status == 'out_for_delivery' %}style="display: block;"{% else %}style="display: none;"{% endif %}>
                             <p><i class="fas fa-user"></i> <strong>{{ order.customer.first_name }} {{ order.customer.last_name }}</strong></p>
-                            <p><i class="fas fa-phone"></i> {{ order.customer.profile.phone_number }}</p>
+                            {% if order.customer.profile.phone_number %}
+                            <p><i class="fas fa-phone"></i> <a href="tel:{{ order.customer.profile.phone_number }}">{{ order.customer.profile.phone_number }}</a></p>
+                            {% else %}
+                            <p><i class="fas fa-phone"></i> No phone number</p>
+                            {% endif %}
                             <p><i class="fas fa-map-marker-alt"></i> {{ order.delivery_address|truncatechars:70 }}</p>
                             {% if order.items.exists %}
                             <p><i class="fas fa-box"></i> 
