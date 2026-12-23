@@ -6108,7 +6108,32 @@ def customer_order_detail(request, order_id):
 
 
 
-    order = get_object_or_404(Order.objects.prefetch_related('items__product'), id=order_id, customer=request.user)
+    order = get_object_or_404(
+        Order.objects.select_related('return_request')
+        .prefetch_related('items__product', 'return_request__items'),
+        id=order_id,
+        customer=request.user,
+    )
+
+    returned_quantities = {}
+    if hasattr(order, 'return_request'):
+        for return_item in order.return_request.items.all():
+            returned_quantities[return_item.order_item_id] = (
+                returned_quantities.get(return_item.order_item_id, 0) + return_item.quantity
+            )
+
+    order.customer_detail_items = []
+    for order_item in order.items.all():
+        returned_quantity = returned_quantities.get(order_item.id, 0)
+        remaining_quantity = max(order_item.quantity - returned_quantity, 0)
+        if remaining_quantity > 0:
+            order.customer_detail_items.append({
+                'name': order_item.product.name,
+                'quantity': remaining_quantity,
+                'returned_quantity': returned_quantity,
+                'unit_price': order_item.unit_price,
+                'subtotal': order_item.unit_price * remaining_quantity,
+            })
 
 
 

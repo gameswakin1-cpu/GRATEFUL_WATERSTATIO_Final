@@ -655,6 +655,14 @@
                 {% endif %}
                 {% if order.delivered_at %}
                 <p><strong>Delivered At:</strong> {{ order.delivered_at|date:"F d, Y — g:i A" }}</p>
+                {% if order.delivery_image %}
+                <p>
+                    <strong>Delivery Photo:</strong>
+                    <a href="{{ order.delivery_image.url }}" target="_blank" rel="noopener" class="btn-order" style="display:inline-flex; align-items:center; gap:.35rem; margin-left:.45rem; padding:.45rem .75rem; height:auto; font-size:.78rem;">
+                        <i class="fas fa-camera"></i> View Photo
+                    </a>
+                </p>
+                {% endif %}
                 {% endif %}
 
                 <!-- Rider Info (if assigned) -->
@@ -677,15 +685,6 @@
                 <!-- Map -->
                 <div id="orderMap"></div>
 
-                {% if order.delivery_image %}
-                <div style="margin-top:1rem;">
-                    <strong>Delivery Photo:</strong><br>
-                    <a href="{{ order.delivery_image.url }}" target="_blank">
-                        <img src="{{ order.delivery_image.url }}" alt="Delivery Photo"
-                             style="max-width:100%; border-radius:10px; margin-top:.5rem; border:1px solid #e2e8f0;">
-                    </a>
-                </div>
-                {% endif %}
             </div>
 
             <!-- Order Items Card -->
@@ -701,10 +700,10 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {% if order.items.exists %}
-                            {% for item in order.items.all %}
+                        {% if order.customer_detail_items %}
+                            {% for item in order.customer_detail_items %}
                             <tr>
-                                <td><strong>{{ item.product.name }}</strong></td>
+                                <td><strong>{{ item.name }}</strong>{% if item.returned_quantity %}<br><small style="color:#b45309; font-weight:700;">Returned: {{ item.returned_quantity }}</small>{% endif %}</td>
                                 <td>{{ item.quantity }}</td>
                                 <td>₱{{ item.unit_price|floatformat:2 }}</td>
                                 <td>₱{{ item.subtotal|floatformat:2 }}</td>
