@@ -11418,12 +11418,36 @@ def customer_orders(request):
     ).select_related(
         'return_request', 'return_request__pickup_rider'
     ).order_by('-created_at')
+    now = timezone.now()
     for order in orders:
+        delivery_date = order.delivered_at or order.updated_at
+        order.return_window_expired = bool(
+            order.status == 'delivered'
+            and delivery_date
+            and now > delivery_date + timedelta(days=3)
+        )
+        returned_quantities = {}
         if hasattr(order, 'return_request'):
+            for return_item in order.return_request.items.all():
+                order_item_id = return_item.order_item_id
+                returned_quantities[order_item_id] = (
+                    returned_quantities.get(order_item_id, 0) + return_item.quantity
+                )
             order.return_request.sales_adjustment_total = sum(
                 (item.sales_adjustment for item in order.return_request.items.all()),
                 Decimal('0.00'),
             )
+
+        order.customer_display_items = []
+        for order_item in order.items.all():
+            returned_quantity = returned_quantities.get(order_item.id, 0)
+            order.customer_display_items.append({
+                'id': order_item.id,
+                'name': order_item.product.name,
+                'quantity': order_item.quantity,
+                'returned_quantity': returned_quantity,
+                'remaining_quantity': max(order_item.quantity - returned_quantity, 0),
+            })
 
     context = {
 

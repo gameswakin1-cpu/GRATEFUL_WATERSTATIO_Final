@@ -684,6 +684,34 @@
             transform: translateY(-10px);
             transition: opacity .2s ease, transform .2s ease, visibility .2s;
         }
+        .return-window-toast {
+            position: fixed;
+            z-index: 5000;
+            top: 18px;
+            right: 18px;
+            display: flex;
+            align-items: flex-start;
+            gap: .75rem;
+            width: min(430px, calc(100vw - 36px));
+            box-sizing: border-box;
+            padding: 1rem;
+            border: 1px solid #fed7aa;
+            border-left: 4px solid #ea580c;
+            border-radius: 14px;
+            background: #fff;
+            box-shadow: 0 16px 40px rgba(15, 23, 42, .22);
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            transform: translateY(-10px);
+            transition: opacity .2s ease, transform .2s ease, visibility .2s;
+        }
+        .return-window-toast.is-visible { opacity: 1; visibility: visible; pointer-events: auto; transform: translateY(0); }
+        .return-window-toast-icon { display: grid; flex: 0 0 40px; width: 40px; height: 40px; place-items: center; border-radius: 50%; background: #ffedd5; color: #c2410c; }
+        .return-window-toast-copy { flex: 1; color: #475569; font-size: .86rem; line-height: 1.45; }
+        .return-window-toast-copy strong { display: block; margin-bottom: .15rem; color: #7c2d12; font-size: .95rem; }
+        .return-window-toast-close { border: 0; background: transparent; color: #94a3b8; font-size: 1.25rem; cursor: pointer; }
+
         .return-success-toast.is-visible {
             opacity: 1;
             visibility: visible;
@@ -1145,14 +1173,19 @@
                         <tr class="order-row" data-order-id="{{ order.id }}" data-status="{{ order.status }}" data-date="{{ order.created_at|date:'Y-m-d' }}" data-amount="{{ order.total_amount }}" data-timestamp="{{ order.created_at|date:'U' }}">
                             <td style="padding:12px; border-bottom:1px solid #e2e8f0;">{{ order.created_at|date:"M d, Y" }}<br>{{ order.created_at|date:"H:i" }}</td>
                             <td style="padding:12px; border-bottom:1px solid #e2e8f0;">
-                                {% if order.items.exists %}
-                                    {% for item in order.items.all %}
+                                {% if order.customer_display_items %}
+                                    {% for item in order.customer_display_items %}
                                         <span class="order-return-item"
                                             data-order-item-id="{{ item.id }}"
                                             data-quantity="{{ item.quantity }}"
-                                            data-product-name="{{ item.product.name }}">
-                                            {{ item.quantity }} {{ item.product.name }}
-                                        </span><br>
+                                            data-product-name="{{ item.name }}">
+                                            {% if item.returned_quantity %}
+                                                {{ item.remaining_quantity }} {{ item.name }}<br>
+                                                <small class="text-muted">Returned: {{ item.returned_quantity }}</small>
+                                            {% else %}
+                                                {{ item.quantity }} {{ item.name }}
+                                            {% endif %}
+                                        </span>{% if not forloop.last %}<br>{% endif %}
                                     {% endfor %}
                                 {% else %}
                                     N/A
@@ -1160,27 +1193,15 @@
                             </td>
                             <td style="padding:12px; border-bottom:1px solid #e2e8f0;"><strong>₱{{ order.total_amount|floatformat:2 }}</strong></td>
                             <td style="padding:12px; border-bottom:1px solid #e2e8f0;">
-                                {% if order.return_request %}
-                                    <span class="return-status {{ order.return_request.status }}">
-                                        {% if order.return_request.status == 'approved' %}
-                                            Return Approved
-                                        {% elif order.return_request.status == 'rejected' %}
-                                            Return Rejected
-                                        {% else %}
-                                            Return
-                                        {% endif %}
-                                    </span>
+                                {% if order.status == 'awaiting_payment' %}
+                                    <span class="status-badge awaiting_payment">{{ order.get_status_display }}</span>
+                                    <br><small class="text-muted">Waiting for staff to confirm payment.</small>
+                                {% elif order.status == 'choose_rider' %}
+                                    <span class="status-badge processing">Processing</span>
+                                {% elif order.status == 'out_for_delivery' %}
+                                    <span class="status-badge out_for_delivery">On the Way</span>
                                 {% else %}
-                                    {% if order.status == 'awaiting_payment' %}
-                                        <span class="status-badge awaiting_payment">{{ order.get_status_display }}</span>
-                                        <br><small class="text-muted">Waiting for staff to confirm payment.</small>
-                                    {% elif order.status == 'choose_rider' %}
-                                        <span class="status-badge processing">Processing</span>
-                                    {% elif order.status == 'out_for_delivery' %}
-                                        <span class="status-badge out_for_delivery">On the Way</span>
-                                    {% else %}
-                                        <span class="status-badge {{ order.status }}">{{ order.get_status_display }}</span>
-                                    {% endif %}
+                                    <span class="status-badge {{ order.status }}">{{ order.get_status_display }}</span>
                                 {% endif %}
                             </td>
                             <td style="padding:12px; border-bottom:1px solid #e2e8f0; text-align:center;">
@@ -1200,7 +1221,9 @@
                                 <br style="padding-bottom: 20px;">
                                 {% if order.status == 'delivered' and not order.return_request %}
                                     <button type="button" class="btn-return" data-return-order-id="{{ order.id }}"
-                                        data-return-url="{% url 'create_return_request' order.id %}" style="width:100px; height:32px;">
+                                        data-return-url="{% url 'create_return_request' order.id %}"
+                                        data-return-expired="{{ order.return_window_expired|yesno:'1,0' }}"
+                                        style="width:100px; height:32px;">
                                         <i class="fas fa-undo"></i> Return
                                     </button>
                                     <br style="padding-bottom: 20px;">
@@ -1280,6 +1303,15 @@
             <p id="returnRequestError" style="display:none; margin: .75rem 0 0; color:#b91c1c;"></p>
         </form>
     </div>
+</div>
+
+<div id="returnWindowToast" class="return-window-toast" role="status" aria-live="polite" aria-atomic="true" aria-hidden="true">
+    <span class="return-window-toast-icon" aria-hidden="true"><i class="fas fa-clock"></i></span>
+    <div class="return-window-toast-copy">
+        <strong>Return period has ended</strong>
+        Return requests are only accepted within 3 days after delivery.
+    </div>
+    <button type="button" class="return-window-toast-close" data-dismiss-return-window aria-label="Dismiss notification">&times;</button>
 </div>
 
 <div id="returnSuccessToast" class="return-success-toast" role="status" aria-live="polite" aria-atomic="true" aria-hidden="true">
@@ -1881,6 +1913,24 @@ function showReturnSuccessToast() {
     returnSuccessToastTimeout = window.setTimeout(hideReturnSuccessToast, 5000);
 }
 
+let returnWindowToastTimeout;
+function hideReturnWindowToast() {
+    const toast = document.getElementById('returnWindowToast');
+    toast.classList.remove('is-visible');
+    toast.setAttribute('aria-hidden', 'true');
+}
+function showReturnWindowToast() {
+    const toast = document.getElementById('returnWindowToast');
+    window.clearTimeout(returnWindowToastTimeout);
+    toast.classList.add('is-visible');
+    toast.setAttribute('aria-hidden', 'false');
+    returnWindowToastTimeout = window.setTimeout(hideReturnWindowToast, 6000);
+}
+document.querySelector('[data-dismiss-return-window]').addEventListener('click', () => {
+    window.clearTimeout(returnWindowToastTimeout);
+    hideReturnWindowToast();
+});
+
 document.querySelector('[data-dismiss-return-toast]').addEventListener('click', () => {
     window.clearTimeout(returnSuccessToastTimeout);
     hideReturnSuccessToast();
@@ -2038,6 +2088,10 @@ document.addEventListener('click', event => {
 
     const returnButton = target && target.closest('[data-return-order-id]');
     if (returnButton) {
+        if (returnButton.dataset.returnExpired === '1') {
+            showReturnWindowToast();
+            return;
+        }
         document.getElementById('returnOrderId').value = returnButton.dataset.returnOrderId;
         document.getElementById('returnRequestUrl').value = returnButton.dataset.returnUrl;
         populateReturnItems(returnButton.closest('.order-row'));
