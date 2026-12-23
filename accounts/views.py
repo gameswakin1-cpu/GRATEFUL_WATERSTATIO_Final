@@ -5644,7 +5644,28 @@ def customer_dashboard(request):
 
 
 
-    ).prefetch_related('items__product').order_by('-created_at')[:5]
+    ).prefetch_related(
+        'items__product',
+        'return_request__items__order_item',
+    ).select_related('return_request').order_by('-created_at')[:5]
+
+    for order in recent_orders:
+        returned_quantities = {}
+        if hasattr(order, 'return_request'):
+            for return_item in order.return_request.items.all():
+                returned_quantities[return_item.order_item_id] = (
+                    returned_quantities.get(return_item.order_item_id, 0) + return_item.quantity
+                )
+        order.customer_dashboard_items = []
+        for order_item in order.items.all():
+            returned_quantity = returned_quantities.get(order_item.id, 0)
+            remaining_quantity = max(order_item.quantity - returned_quantity, 0)
+            if remaining_quantity > 0:
+                order.customer_dashboard_items.append({
+                    'name': order_item.product.name,
+                    'quantity': remaining_quantity,
+                    'returned_quantity': returned_quantity,
+                })
 
 
 
@@ -11441,13 +11462,15 @@ def customer_orders(request):
         order.customer_display_items = []
         for order_item in order.items.all():
             returned_quantity = returned_quantities.get(order_item.id, 0)
-            order.customer_display_items.append({
-                'id': order_item.id,
-                'name': order_item.product.name,
-                'quantity': order_item.quantity,
-                'returned_quantity': returned_quantity,
-                'remaining_quantity': max(order_item.quantity - returned_quantity, 0),
-            })
+            remaining_quantity = max(order_item.quantity - returned_quantity, 0)
+            if remaining_quantity > 0:
+                order.customer_display_items.append({
+                    'id': order_item.id,
+                    'name': order_item.product.name,
+                    'quantity': order_item.quantity,
+                    'returned_quantity': returned_quantity,
+                    'remaining_quantity': remaining_quantity,
+                })
 
     context = {
 
@@ -12906,7 +12929,11 @@ def get_order_json(request, order_id):
 
 
 
-    order = get_object_or_404(Order.objects.select_related('customer', 'rider').prefetch_related('items__product'), id=order_id)
+    order = get_object_or_404(
+        Order.objects.select_related('customer', 'rider', 'return_request')
+        .prefetch_related('items__product', 'return_request__items'),
+        id=order_id,
+    )
 
 
 
@@ -13130,9 +13157,16 @@ def get_order_json(request, order_id):
 
 
 
+            returned_quantity = 0
+            if hasattr(order, 'return_request'):
+                for return_item in order.return_request.items.all():
+                    if return_item.order_item_id == item.id:
+                        returned_quantity += return_item.quantity
             items.append({
                 'product_name': item.product.name,
                 'quantity': item.quantity,
+                'returned_quantity': returned_quantity,
+                'remaining_quantity': max(item.quantity - returned_quantity, 0),
                 'unit_price': str(item.unit_price),
                 'product_price': str(item.unit_price),
                 'product_image': item.product.get_main_image() or '/static/pos/images/default-product.png',

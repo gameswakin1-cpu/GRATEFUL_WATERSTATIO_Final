@@ -1246,7 +1246,7 @@
                                         </span>{% if not forloop.last %}<br>{% endif %}
                                     {% endfor %}
                                 {% else %}
-                                    N/A
+                                    —
                                 {% endif %}
                             </td>
                             <td style="padding:12px; border-bottom:1px solid #e2e8f0;"><strong>₱{{ order.total_amount|floatformat:2 }}</strong></td>
@@ -1530,7 +1530,10 @@ async function viewReceipt(receiptUrl) {
                     <div class="receipt-item">
                         <div class="receipt-item-left">
                             <span class="receipt-item-qty">${item.quantity}</span>
-                            <span>${item.product_name}</span>
+                            <span>
+                                ${item.product_name}
+                                ${Number(item.returned_quantity || 0) > 0 ? `<br><small style="color:#b45309;font-weight:700;">Returned: ${item.returned_quantity}</small>` : ''}
+                            </span>
                         </div>
                         <span>₱${item.subtotal}</span>
                     </div>

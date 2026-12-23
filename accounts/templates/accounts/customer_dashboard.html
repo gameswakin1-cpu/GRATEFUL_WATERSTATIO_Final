@@ -1548,12 +1548,12 @@
                         <tr class="dashboard-order-row" data-order-id="{{ order.id }}">
                             <td>{{ order.created_at|date:"M d, Y" }}<br>{{ order.created_at|date:"H:i" }}</td>
                             <td>
-                                {% if order.items.exists %}
-                                    {% for item in order.items.all %}
-                                        {{ item.quantity }} {{ item.product.name }}<br>
+                                {% if order.customer_dashboard_items %}
+                                    {% for item in order.customer_dashboard_items %}
+                                        {{ item.quantity }} {{ item.name }}{% if item.returned_quantity %}<br><small class="text-muted">Returned: {{ item.returned_quantity }}</small>{% endif %}<br>
                                     {% endfor %}
                                 {% else %}
-                                    N/A
+                                    —
                                 {% endif %}
                             </td>
                             <td>₱{{ order.total_amount|floatformat:2 }}</td>
