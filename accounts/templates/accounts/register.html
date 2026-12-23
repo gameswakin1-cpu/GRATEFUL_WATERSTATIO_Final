@@ -448,6 +448,56 @@
     <!-- JavaScript -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
     <script>
+        // Preserve the registration draft when opening Terms or Privacy in another page.
+        (function () {
+            const draftKey = 'grateful_register_draft';
+            const form = document.getElementById('registerForm');
+            if (!form) return;
+
+            function saveRegisterDraft() {
+                const draft = {};
+                form.querySelectorAll('input[name], textarea[name], select[name]').forEach(control => {
+                    if (!control.name || control.type === 'submit' || control.type === 'button') return;
+                    draft[control.name] = control.type === 'checkbox'
+                        ? control.checked
+                        : control.value;
+                });
+                sessionStorage.setItem(draftKey, JSON.stringify(draft));
+            }
+
+            function restoreRegisterDraft() {
+                let draft;
+                try {
+                    draft = JSON.parse(sessionStorage.getItem(draftKey) || '{}');
+                } catch (error) {
+                    draft = {};
+                }
+
+                Object.keys(draft).forEach(name => {
+                    const controls = form.querySelectorAll(`[name="${CSS.escape(name)}"]`);
+                    controls.forEach(control => {
+                        if (control.type === 'checkbox') {
+                            control.checked = Boolean(draft[name]);
+                        } else if (draft[name] !== null && draft[name] !== undefined) {
+                            control.value = draft[name];
+                        }
+                    });
+                });
+            }
+
+            restoreRegisterDraft();
+            form.querySelectorAll('input, textarea, select').forEach(control => {
+                control.addEventListener('input', saveRegisterDraft);
+                control.addEventListener('change', saveRegisterDraft);
+            });
+
+            document.querySelectorAll('.terms-link').forEach(link => {
+                link.addEventListener('click', saveRegisterDraft);
+            });
+
+            window.addEventListener('pageshow', restoreRegisterDraft);
+        })();
+
         // Password strength checker
         function checkPasswordStrength(password) {
             let strength = 0;

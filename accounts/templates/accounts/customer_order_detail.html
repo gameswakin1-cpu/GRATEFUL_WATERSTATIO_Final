@@ -536,6 +536,45 @@
             .step-label { font-size: .6rem; }
             .progress-steps { gap: 0; }
         }
+
+        .cancel-order-modal {
+            position: fixed; inset: 0; z-index: 5000; display: none; align-items: center; justify-content: center;
+            padding: 1.25rem; background: rgba(15, 23, 42, .62); backdrop-filter: blur(5px);
+        }
+        .cancel-order-modal.open { display: flex; }
+        .cancel-order-dialog {
+            width: min(480px, 100%); overflow: hidden; border-radius: 18px; background: #fff;
+            box-shadow: 0 24px 70px rgba(15, 23, 42, .32); animation: cancelModalIn .18s ease-out;
+        }
+        @keyframes cancelModalIn { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: none; } }
+        .cancel-order-header { display: flex; gap: .9rem; align-items: flex-start; padding: 1.35rem 1.35rem 1.1rem; }
+        .cancel-order-icon { width: 46px; height: 46px; flex: 0 0 46px; border-radius: 50%; display: grid; place-items: center; background: #fee2e2; color: #dc2626; font-size: 1.15rem; }
+        .cancel-order-heading { flex: 1; }
+        .cancel-order-heading h2 { margin: .1rem 0 .25rem; color: #172033; font-size: 1.25rem; }
+        .cancel-order-heading p { margin: 0; color: #64748b; line-height: 1.45; font-size: .88rem; }
+        .cancel-order-close { border: 0; background: transparent; color: #94a3b8; font-size: 1.35rem; cursor: pointer; }
+        .cancel-order-body { padding: 0 1.35rem 1.35rem; }
+        .cancel-order-field { display: block; margin-bottom: .9rem; }
+        .cancel-order-field > span { display: block; margin-bottom: .45rem; color: #334155; font-size: .84rem; font-weight: 700; }
+        .cancel-order-field select, .cancel-order-field textarea {
+            width: 100%; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff;
+            color: #1e293b; font: inherit; outline: none;
+        }
+        .cancel-order-field select { height: 44px; padding: 0 .75rem; }
+        .cancel-order-field textarea { min-height: 92px; resize: vertical; padding: .7rem .75rem; }
+        .cancel-order-field select:focus, .cancel-order-field textarea:focus { border-color: #ef4444; box-shadow: 0 0 0 3px rgba(239,68,68,.12); }
+        .cancel-order-error { min-height: 1rem; margin: -.35rem 0 .75rem; color: #dc2626; font-size: .82rem; }
+        .cancel-order-actions { display: flex; justify-content: flex-end; gap: .65rem; padding-top: .25rem; }
+        .cancel-order-actions button { min-height: 42px; border-radius: 9px; padding: .65rem 1rem; font-weight: 700; cursor: pointer; }
+        .cancel-order-keeps { border: 1px solid #cbd5e1; background: #fff; color: #334155; }
+        .cancel-order-confirm { border: 1px solid #dc2626; background: #dc2626; color: #fff; }
+        .cancel-order-confirm:hover { background: #b91c1c; }
+        @media (max-width: 520px) {
+            .cancel-order-modal { align-items: flex-end; padding: 0; }
+            .cancel-order-dialog { width: 100%; border-radius: 18px 18px 0 0; }
+            .cancel-order-actions { flex-direction: column-reverse; }
+            .cancel-order-actions button { width: 100%; }
+        }
     </style>
 </head>
 <body data-live-updates-url="{% url 'live_updates_api' %}">
@@ -694,9 +733,11 @@
                     <i class="fas fa-arrow-left"></i> Back to Orders
                 </a>
                 {% if order.status == 'pending' %}
-                <form method="post" action="{% url 'cancel_order' order.id %}">
+                <form id="cancelOrderForm" method="post" action="{% url 'cancel_order' order.id %}">
                     {% csrf_token %}
-                    <button type="submit" class="btn-order" onclick="return confirm('Are you sure you want to cancel this order?')">
+                    <input type="hidden" name="cancel_reason" id="cancelReasonValue">
+                    <input type="hidden" name="cancel_reason_details" id="cancelReasonDetailsValue">
+                    <button type="button" class="btn-order" id="openCancelModal">
                         <i class="fas fa-times-circle"></i> Cancel Order
                     </button>
                 </form>
@@ -707,8 +748,102 @@
     </main>
 </div>
 
+<div class="cancel-order-modal" id="cancelOrderModal" role="dialog" aria-modal="true" aria-labelledby="cancelOrderTitle">
+    <div class="cancel-order-dialog">
+        <div class="cancel-order-header">
+            <div class="cancel-order-icon"><i class="fas fa-triangle-exclamation"></i></div>
+            <div class="cancel-order-heading">
+                <h2 id="cancelOrderTitle">Cancel this order?</h2>
+                <p>Please tell us why you're cancelling. This helps us improve your experience.</p>
+            </div>
+            <button type="button" class="cancel-order-close" id="closeCancelModal" aria-label="Close cancellation dialog">&times;</button>
+        </div>
+        <div class="cancel-order-body">
+            <label class="cancel-order-field">
+                <span>Reason for cancellation</span>
+                <select id="cancelReasonSelect">
+                    <option value="">Select a reason</option>
+                    <option value="Changed my mind">Changed my mind</option>
+                    <option value="Ordered by mistake">Ordered by mistake</option>
+                    <option value="Need to change my order">Need to change or update my order</option>
+                    <option value="Found a better option">Found a better option</option>
+                    <option value="Delivery is taking too long">Delivery is taking too long</option>
+                    <option value="Other">Other</option>
+                </select>
+            </label>
+            <label class="cancel-order-field">
+                <span>Additional details <small id="cancelDetailsOptional">(optional)</small></span>
+                <textarea id="cancelReasonDetails" maxlength="500" placeholder="Share more details (if needed)"></textarea>
+            </label>
+            <div class="cancel-order-error" id="cancelOrderError" role="alert"></div>
+            <div class="cancel-order-actions">
+                <button type="button" class="cancel-order-keeps" id="keepOrderButton">Keep Order</button>
+                <button type="button" class="cancel-order-confirm" id="confirmCancelButton">Yes, Cancel Order</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
+(function () {
+    const openButton = document.getElementById('openCancelModal');
+    const modal = document.getElementById('cancelOrderModal');
+    if (!openButton || !modal) return;
+
+    const closeButton = document.getElementById('closeCancelModal');
+    const keepButton = document.getElementById('keepOrderButton');
+    const confirmButton = document.getElementById('confirmCancelButton');
+    const reasonSelect = document.getElementById('cancelReasonSelect');
+    const detailsInput = document.getElementById('cancelReasonDetails');
+    const detailsOptional = document.getElementById('cancelDetailsOptional');
+    const errorText = document.getElementById('cancelOrderError');
+    const cancelForm = document.getElementById('cancelOrderForm');
+
+    function closeModal() {
+        modal.classList.remove('open');
+        document.body.style.overflow = '';
+        openButton.focus();
+    }
+
+    openButton.addEventListener('click', () => {
+        modal.classList.add('open');
+        document.body.style.overflow = 'hidden';
+        errorText.textContent = '';
+        reasonSelect.focus();
+    });
+    closeButton.addEventListener('click', closeModal);
+    keepButton.addEventListener('click', closeModal);
+    modal.addEventListener('click', event => { if (event.target === modal) closeModal(); });
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && modal.classList.contains('open')) closeModal();
+    });
+
+    reasonSelect.addEventListener('change', () => {
+        const isOther = reasonSelect.value === 'Other';
+        detailsOptional.textContent = isOther ? '(required)' : '(optional)';
+        errorText.textContent = '';
+    });
+
+    confirmButton.addEventListener('click', () => {
+        const reason = reasonSelect.value;
+        const details = detailsInput.value.trim();
+        if (!reason) {
+            errorText.textContent = 'Please select a reason for cancellation.';
+            reasonSelect.focus();
+            return;
+        }
+        if (reason === 'Other' && !details) {
+            errorText.textContent = 'Please add details for “Other”.';
+            detailsInput.focus();
+            return;
+        }
+
+        document.getElementById('cancelReasonValue').value = reason;
+        document.getElementById('cancelReasonDetailsValue').value = details;
+        cancelForm.submit();
+    });
+})();
 /* ═══ PROGRESS BAR ═══ */
 const STATUS_PCT = {
     pending: 8,

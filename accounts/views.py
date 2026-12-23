@@ -12183,8 +12183,24 @@ def inspect_return_request(request, return_request_id):
 def cancel_order(request, order_id):
     order = get_object_or_404(Order, id=order_id, customer=request.user)
     if order.status == 'pending':
+        reason = request.POST.get('cancel_reason', '').strip()
+        reason_details = request.POST.get('cancel_reason_details', '').strip()
+        if not reason:
+            messages.error(request, 'Please select a reason for cancelling your order.')
+            return redirect('customer_order_detail', order_id=order.id)
+        if reason == 'Other' and not reason_details:
+            messages.error(request, 'Please add details for the “Other” cancellation reason.')
+            return redirect('customer_order_detail', order_id=order.id)
+
+        cancellation_reason = reason
+        if reason_details:
+            cancellation_reason = f'{reason} — {reason_details}'
+
+        existing_notes = (order.notes or '').strip()
+        cancellation_note = f'Cancellation reason: {cancellation_reason}'
+        order.notes = f'{existing_notes}\n{cancellation_note}'.strip() if existing_notes else cancellation_note
         order.status = 'cancelled'
-        order.save(update_fields=['status', 'updated_at'])
+        order.save(update_fields=['status', 'notes', 'updated_at'])
         messages.success(
             request,
             f'Order #{order.order_number} has been cancelled successfully.',
