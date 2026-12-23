@@ -33,6 +33,22 @@
             }
         }
 
+        .sales-table th:last-child,
+        .sales-table td.actions {
+            text-align: center;
+            vertical-align: middle;
+        }
+
+        .sales-table td.actions {
+            display: table-cell !important;
+        }
+
+        .sales-table td.actions .btn-view {
+            margin: 0 auto;
+            justify-content: center;
+            white-space: nowrap;
+        }
+
         .sales-date-range {
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -179,7 +195,7 @@
                 
                 <div class="filter-group sales-search-group">
                     <label for="search"><i class="fas fa-search"></i> Search:</label>
-                    <input type="text" id="search" name="search" placeholder="Receipt # or Customer" value="{{ search }}">
+                    <input type="text" id="search" name="search" placeholder="Customer, cashier, or total amount" value="{{ search }}">
                 </div>
                 
             </form>
@@ -297,15 +313,46 @@
     });
 
     const saleSearchInput = document.getElementById('search');
+    saleSearchInput.closest('form')?.addEventListener('submit', event => {
+        if (document.activeElement === saleSearchInput || event.submitter === saleSearchInput) {
+            event.preventDefault();
+            saleSearchInput.dispatchEvent(new Event('input'));
+        }
+    });
+    const normalizeSalesSearch = value => (value || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9.]/g, '');
+
     saleSearchInput.addEventListener('input', () => {
         const query = saleSearchInput.value.trim().toLowerCase();
+        const normalizedQuery = normalizeSalesSearch(query);
         const rows = document.querySelectorAll('.sales-table-container tbody tr:not([data-empty-state], [data-search-empty])');
         let matchCount = 0;
+
         rows.forEach(row => {
-            const matches = query === '' || row.textContent.toLowerCase().includes(query);
+            const cells = row.querySelectorAll('td');
+            if (cells.length < 6) return;
+
+            const customer = cells[1].textContent.trim().toLowerCase();
+            const cashier = cells[2].textContent.trim().toLowerCase();
+            const total = normalizeSalesSearch(cells[4].textContent);
+            const payment = normalizeSalesSearch(cells[5].textContent);
+
+            let matches = false;
+            if (query === '') {
+                matches = true;
+            } else if (normalizedQuery === 'cash') {
+                matches = payment === 'cash';
+            } else if (normalizedQuery === 'gcash') {
+                matches = payment === 'gcash';
+            } else {
+                matches = customer.includes(query) || cashier.includes(query) || total.includes(normalizeSalesSearch(query));
+            }
+
             row.hidden = !matches;
             if (matches) matchCount++;
         });
+
         const emptyState = document.querySelector('.sales-table-container [data-empty-state]');
         const searchEmptyState = document.querySelector('.sales-table-container [data-search-empty]');
         if (emptyState) emptyState.hidden = query !== '';

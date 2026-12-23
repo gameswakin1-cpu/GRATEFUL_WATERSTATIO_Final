@@ -1611,7 +1611,7 @@
                             </button>
                             {% else %}
                             <button class="btn-xs blue" id="delivery-action-btn-{{ order.id }}" onclick="markOrderOnTheWay({{ order.id }}, this)">
-                                <i class="fas fa-motorcycle"></i> On the Way
+                                <i class="fas fa-check-circle"></i> Confirm
                             </button>
                             {% endif %}
                             {% endif %}
@@ -1867,7 +1867,7 @@ async function markOrderOnTheWay(orderId, button) {
         button.onclick = () => openDeliverModal(orderId);
     } catch (error) {
         button.disabled = false;
-        button.innerHTML = '<i class="fas fa-motorcycle"></i> On the Way';
+        button.innerHTML = '<i class="fas fa-check-circle"></i> Confirm';
         alert(error.message || 'Failed to update order status');
     }
 }
