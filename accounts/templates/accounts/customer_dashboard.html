@@ -1289,7 +1289,7 @@
         .recent-orders-table { font-size: .85rem; }
         .recent-orders-table th {
             padding: .7rem 1rem !important;
-            text-align: left !important;
+            text-align: center !important;
             font-size: .72rem !important;
             font-weight: 700 !important;
             text-transform: uppercase !important;
@@ -1300,6 +1300,7 @@
         }
         .recent-orders-table td {
             padding: .8rem 1rem !important;
+            text-align: center !important;
             border-bottom: 1px solid #f3f4f6 !important;
             color: #111827 !important;
             vertical-align: middle !important;
@@ -1308,6 +1309,7 @@
         .recent-orders-table tbody tr:hover td { background: #f9fafb !important; }
         .recent-orders-table .dashboard-order-status {
             display: inline-flex !important;
+            justify-content: center !important;
             padding: 0 !important;
             border: 0 !important;
             border-radius: 0 !important;
@@ -1336,6 +1338,16 @@
         .recent-orders-table .dashboard-order-status.processing::before,
         .recent-orders-table .dashboard-order-status.out_for_delivery::before { background: #3b82f6 !important; }
         .recent-orders-table .dashboard-order-status.cancelled::before { background: #ef4444 !important; }
+        .recent-orders-table th:last-child,
+        .recent-orders-table td.actions { text-align: center !important; }
+        .recent-orders-table td.actions {
+            display: table-cell !important;
+            vertical-align: middle !important;
+            text-align: center !important;
+        }
+        .recent-orders-table td.actions .btn-order {
+            margin: 0 auto !important;
+        }
         .recent-orders-table .btn-order {
             font-size: .75rem !important;
         }
