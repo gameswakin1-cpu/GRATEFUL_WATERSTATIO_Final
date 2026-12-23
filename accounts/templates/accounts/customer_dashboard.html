@@ -1283,6 +1283,62 @@
                 padding: 1.35rem;
             }
         }
+
+        /* Keep Recent Orders visually consistent with Manage Orders. */
+        .recent-orders-table.table-responsive,
+        .recent-orders-table { font-size: .85rem; }
+        .recent-orders-table th {
+            padding: .7rem 1rem !important;
+            text-align: left !important;
+            font-size: .72rem !important;
+            font-weight: 700 !important;
+            text-transform: uppercase !important;
+            letter-spacing: .05em !important;
+            color: #6b7280 !important;
+            white-space: nowrap;
+            border-bottom: 1px solid #e5e7eb !important;
+        }
+        .recent-orders-table td {
+            padding: .8rem 1rem !important;
+            border-bottom: 1px solid #f3f4f6 !important;
+            color: #111827 !important;
+            vertical-align: middle !important;
+            font-size: .85rem !important;
+        }
+        .recent-orders-table tbody tr:hover td { background: #f9fafb !important; }
+        .recent-orders-table .dashboard-order-status {
+            display: inline-flex !important;
+            padding: 0 !important;
+            border: 0 !important;
+            border-radius: 0 !important;
+            background: transparent !important;
+            box-shadow: none !important;
+            font-size: .8rem !important;
+            font-weight: 600 !important;
+            letter-spacing: 0 !important;
+            text-transform: none !important;
+            gap: .35rem !important;
+        }
+        .recent-orders-table .dashboard-order-status::before {
+            content: '' !important;
+            width: 7px !important;
+            height: 7px !important;
+            border-radius: 50% !important;
+            animation: none !important;
+        }
+        .recent-orders-table .dashboard-order-status.delivered { color: #15803d !important; }
+        .recent-orders-table .dashboard-order-status.pending { color: #b45309 !important; }
+        .recent-orders-table .dashboard-order-status.processing { color: #1d4ed8 !important; }
+        .recent-orders-table .dashboard-order-status.out_for_delivery { color: #1d4ed8 !important; }
+        .recent-orders-table .dashboard-order-status.cancelled { color: #dc2626 !important; }
+        .recent-orders-table .dashboard-order-status.delivered::before { background: #22c55e !important; }
+        .recent-orders-table .dashboard-order-status.pending::before { background: #f59e0b !important; }
+        .recent-orders-table .dashboard-order-status.processing::before,
+        .recent-orders-table .dashboard-order-status.out_for_delivery::before { background: #3b82f6 !important; }
+        .recent-orders-table .dashboard-order-status.cancelled::before { background: #ef4444 !important; }
+        .recent-orders-table .btn-order {
+            font-size: .75rem !important;
+        }
     </style>
 </head>
 <body data-live-updates-url="{% url 'live_updates_api' %}">
@@ -1476,8 +1532,8 @@
             </div>
             
             {% if recent_orders %}
-            <div style="overflow-x: auto;">
-                <table>
+            <div class="recent-orders-table table-responsive" style="overflow-x: auto;">
+                <table class="recent-orders-table">
                     <thead>
                         <tr>
                             <th>Date & Time</th>
