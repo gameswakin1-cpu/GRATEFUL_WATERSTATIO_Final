@@ -1523,6 +1523,11 @@
                         <p><i class="fas fa-phone" aria-hidden="true"></i> No phone number</p>
                         {% endif %}
                         <p><i class="fas fa-map-marker-alt" aria-hidden="true"></i>{{ return_request.order.delivery_address }}</p>
+                        {% if return_request.pickup_scheduled_at %}
+                        <p><i class="fas fa-clock" aria-hidden="true"></i><strong>Time to Pick Up:</strong> {{ return_request.pickup_scheduled_at|date:"M d, Y — g:i A" }}</p>
+                        {% else %}
+                        <p><i class="fas fa-clock" aria-hidden="true"></i><strong>Time to Pick Up:</strong> Not scheduled</p>
+                        {% endif %}
                         <p><i class="fas fa-comment-alt" aria-hidden="true"></i>{{ return_request.get_reason_display }}{% if return_request.details %}: {{ return_request.details }}{% endif %}</p>
                         {% if return_request.review_notes %}
                             <p><i class="fas fa-info-circle" aria-hidden="true"></i>{{ return_request.review_notes }}</p>

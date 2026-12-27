@@ -1443,6 +1443,10 @@
                                                 <section class="return-pickup-admin" style="margin-top:1rem;padding:1rem;border:1px solid #dbeafe;border-radius:10px;background:#f8fbff;">
                                                     <strong style="color:#1e3a5f;">Rider:</strong>
                                                     <span style="font-size:.85rem;color:#475569;">{{ order.return_request.pickup_rider.get_full_name|default:order.return_request.pickup_rider.username }}</span>
+                                                    {% if order.return_request.pickup_scheduled_at %}
+                                                        <br><strong style="color:#1e3a5f;">Time to Pick Up:</strong>
+                                                        <span style="font-size:.85rem;color:#475569;">{{ order.return_request.pickup_scheduled_at|date:"M d, Y — g:i A" }}</span>
+                                                    {% endif %}
                                                 </section>
                                             {% endif %}
                                         {% endif %}
@@ -1572,6 +1576,8 @@
                         <option value="{{ rider.id }}">{{ rider.get_full_name|default:rider.username }}</option>
                     {% endfor %}
                 </select>
+                <label for="returnPickupScheduledAt">Time to Pick Up</label>
+                <input type="datetime-local" id="returnPickupScheduledAt" name="pickup_scheduled_at">
             </div>
             <label id="returnDecisionNoteLabel" for="returnDecisionNotes"></label>
             <textarea id="returnDecisionNotes" maxlength="2000"></textarea>
@@ -2301,6 +2307,7 @@
     const returnDecisionError = document.getElementById('returnDecisionError');
     const returnPickupRiderField = document.getElementById('returnPickupRiderField');
     const returnPickupRider = document.getElementById('returnPickupRider');
+    const returnPickupScheduledAt = document.getElementById('returnPickupScheduledAt');
 
     document.getElementById('cancelReturnDecision').addEventListener('click', () => {
         closeModal('returnDecisionModal');
@@ -2322,8 +2329,21 @@
         submitButton.disabled = true;
         returnDecisionError.hidden = true;
         const payload = { action: activeReturnReview.action, notes };
-        if (activeReturnReview.action === 'approve' && returnPickupRider.value) {
+        if (activeReturnReview.action === 'approve') {
+            if (!returnPickupRider.value) {
+                returnDecisionError.textContent = 'Select an active rider.';
+                returnDecisionError.hidden = false;
+                submitButton.disabled = false;
+                return;
+            }
+            if (!returnPickupScheduledAt.value) {
+                returnDecisionError.textContent = 'Select the return pickup date and time.';
+                returnDecisionError.hidden = false;
+                submitButton.disabled = false;
+                return;
+            }
             payload.rider_id = Number(returnPickupRider.value);
+            payload.pickup_scheduled_at = returnPickupScheduledAt.value;
         }
         try {
             const response = await fetch(activeReturnReview.url, {
@@ -2380,7 +2400,9 @@
                 : 'Rejecting declines this return request. Enter a clear reason so the customer understands the decision.';
             returnPickupRiderField.hidden = !approving;
             returnPickupRider.value = '';
+            returnPickupScheduledAt.value = '';
             returnPickupRider.required = approving;
+            returnPickupScheduledAt.required = approving;
             document.getElementById('returnDecisionNoteLabel').textContent =
                 approving ? 'Pickup instructions or note (optional)' : 'Reason for rejection (required)';
             returnDecisionNotes.placeholder = approving

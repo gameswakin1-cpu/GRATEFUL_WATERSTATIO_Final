@@ -485,6 +485,7 @@ class ReturnRequest(models.Model):
         related_name='assigned_return_pickups',
         limit_choices_to={'profile__role': 'rider'},
     )
+    pickup_scheduled_at = models.DateTimeField(null=True, blank=True)
     picked_up_at = models.DateTimeField(null=True, blank=True)
     payment_returned_at = models.DateTimeField(null=True, blank=True)
     received_at = models.DateTimeField(null=True, blank=True)

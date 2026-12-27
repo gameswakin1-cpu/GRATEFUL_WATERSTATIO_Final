@@ -11819,7 +11819,19 @@ def review_return_request(request, return_request_id):
 
     rider_id = payload.get('rider_id')
     pickup_rider = None
+    pickup_scheduled_at = None
     if action == 'approve':
+        pickup_time = payload.get('pickup_scheduled_at')
+        if not pickup_time:
+            return JsonResponse({'error': 'Select the return pickup date and time.'}, status=400)
+        try:
+            pickup_scheduled_at = datetime.fromisoformat(str(pickup_time).replace('Z', '+00:00'))
+            if timezone.is_naive(pickup_scheduled_at):
+                pickup_scheduled_at = timezone.make_aware(pickup_scheduled_at, timezone.get_current_timezone())
+        except (TypeError, ValueError):
+            return JsonResponse({'error': 'Enter a valid return pickup date and time.'}, status=400)
+        if pickup_scheduled_at < timezone.now():
+            return JsonResponse({'error': 'Return pickup time cannot be in the past.'}, status=400)
         if rider_id in (None, ''):
             return JsonResponse({'error': 'Select an active rider to approve this return request.'}, status=400)
         if isinstance(rider_id, str) and rider_id.isdigit():
@@ -11843,6 +11855,7 @@ def review_return_request(request, return_request_id):
         else 'not_ready'
     )
     return_request.pickup_rider = pickup_rider
+    return_request.pickup_scheduled_at = pickup_scheduled_at
     return_request.review_notes = review_notes
     return_request.reviewed_by = request.user
     return_request.reviewed_at = timezone.now()
@@ -11850,6 +11863,7 @@ def review_return_request(request, return_request_id):
         'status',
         'pickup_status',
         'pickup_rider',
+        'pickup_scheduled_at',
         'review_notes',
         'reviewed_by',
         'reviewed_at',
@@ -11889,6 +11903,7 @@ def review_return_request(request, return_request_id):
         'status': return_request.status,
         'status_label': return_request.get_status_display(),
         'pickup_status': return_request.pickup_status,
+        'pickup_scheduled_at': return_request.pickup_scheduled_at.isoformat() if return_request.pickup_scheduled_at else None,
         'notes': return_request.review_notes,
     })
 

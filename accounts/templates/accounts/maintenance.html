@@ -239,6 +239,7 @@
     let reportCounter = 0;
     let pendingDeleteAction = null;
     let deleteConfirmationTrigger = null;
+    let activeCalendarColorFilter = null;
     const maintenanceTaskColors = {
         'Clean and sanitize filter system': 'filter-system',
         'Replace filter cartridges': 'filter-system',
@@ -565,7 +566,13 @@
             
             const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
             dayCell.setAttribute('data-date', dateStr);
-            const dayTasks = getCalendarTasksForDate(dateStr);
+            const allDayTasks = getCalendarTasksForDate(dateStr);
+            const dayTasks = activeCalendarColorFilter
+                ? allDayTasks.filter(task =>
+                    task.taskType === activeCalendarColorFilter.taskType
+                    && getMaintenanceTaskColor(task.task) === activeCalendarColorFilter.color
+                )
+                : allDayTasks;
             if (dayTasks.length) {
                 dayCell.classList.add('has-task');
                 dayCell.title = dayTasks.map(task => task.task).join(', ');
@@ -578,10 +585,33 @@
 
                     const markers = document.createElement('span');
                     markers.className = `calendar-task-markers ${taskType}`;
-                    markers.setAttribute('aria-hidden', 'true');
                     tasksForType.forEach(task => {
+                        const taskColor = getMaintenanceTaskColor(task.task);
                         const marker = document.createElement('span');
-                        marker.className = `calendar-task-marker color-${taskType}-${getMaintenanceTaskColor(task.task)}`;
+                        marker.className = `calendar-task-marker color-${taskType}-${taskColor}`;
+                        marker.tabIndex = 0;
+                        marker.title = task.task;
+                        marker.setAttribute('role', 'button');
+                        marker.setAttribute('aria-label', `Filter calendar by ${task.task}`);
+                        if (activeCalendarColorFilter
+                            && activeCalendarColorFilter.taskType === taskType
+                            && activeCalendarColorFilter.color === taskColor) {
+                            marker.classList.add('active');
+                        }
+                        const toggleColorFilter = event => {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            activeCalendarColorFilter = activeCalendarColorFilter
+                                && activeCalendarColorFilter.taskType === taskType
+                                && activeCalendarColorFilter.color === taskColor
+                                ? null
+                                : { taskType, color: taskColor };
+                            renderCalendar();
+                        };
+                        marker.addEventListener('click', toggleColorFilter);
+                        marker.addEventListener('keydown', event => {
+                            if (event.key === 'Enter' || event.key === ' ') toggleColorFilter(event);
+                        });
                         markers.appendChild(marker);
                     });
                     dayCell.appendChild(markers);
@@ -1187,6 +1217,18 @@
         width: 18px;
         height: 8px;
         border-radius: 999px;
+        cursor: pointer;
+        transition: transform .15s ease, box-shadow .15s ease, opacity .15s ease;
+    }
+    .calendar-task-marker:hover,
+    .calendar-task-marker:focus-visible {
+        transform: scale(1.25);
+        box-shadow: 0 0 0 3px rgba(15, 23, 42, .16);
+        outline: none;
+    }
+    .calendar-task-marker.active {
+        transform: scale(1.25);
+        box-shadow: 0 0 0 3px rgba(15, 23, 42, .22);
     }
 
     .color-cleaning-filter-system { background-color: #9a3412; }
