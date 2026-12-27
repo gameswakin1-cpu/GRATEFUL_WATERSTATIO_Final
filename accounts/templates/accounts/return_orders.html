@@ -317,6 +317,7 @@
                                 <div class="return-pickup-info">
                                     <strong>Pickup:</strong> {{ return_request.get_pickup_status_display }}
                                     {% if return_request.pickup_rider %}&middot; Rider: {{ return_request.pickup_rider.get_full_name|default:return_request.pickup_rider.username }}{% endif %}
+                                    {% if return_request.pickup_scheduled_at %}&middot; Time to Pick Up: {{ return_request.pickup_scheduled_at|date:"M d, Y - g:i A" }}{% endif %}
                                 </div>
                                 {% if return_request.pickup_status == 'received' and not return_request.inspected_at %}
                                         <form class="return-inspection" data-inspect-url="{% url 'inspect_return_request' return_request.id %}">
@@ -410,6 +411,8 @@
                         <option value="{{ rider.id }}">{{ rider.get_full_name|default:rider.username }}</option>
                     {% endfor %}
                 </select>
+                <label for="returnPickupScheduledAt">Time to Pick Up</label>
+                <input type="datetime-local" id="returnPickupScheduledAt" required>
             </div>
             <label id="returnDecisionNoteLabel" for="returnDecisionNotes"></label>
             <textarea id="returnDecisionNotes" maxlength="2000"></textarea>
@@ -430,6 +433,7 @@
     const returnDecisionError = document.getElementById('returnDecisionError');
     const returnPickupRiderField = document.getElementById('returnPickupRiderField');
     const returnPickupRider = document.getElementById('returnPickupRider');
+    const returnPickupScheduledAt = document.getElementById('returnPickupScheduledAt');
     const returnEvidenceViewer = document.getElementById('returnEvidenceViewer');
     const returnEvidenceImage = document.getElementById('returnEvidenceImage');
     const returnEvidencePosition = document.getElementById('returnEvidencePosition');
@@ -572,7 +576,9 @@
             : 'Rejecting declines this return request. Enter a clear reason so the customer understands the decision.';
         returnPickupRiderField.hidden = !approving;
         returnPickupRider.required = approving;
+        returnPickupScheduledAt.required = approving;
         returnPickupRider.value = '';
+        returnPickupScheduledAt.value = '';
         document.getElementById('returnDecisionNoteLabel').textContent =
             approving ? 'Pickup instructions or note (optional)' : 'Reason for rejection (required)';
         returnDecisionNotes.placeholder = approving
@@ -604,8 +610,15 @@
                 returnPickupRider.reportValidity();
                 return;
             }
+            if (!returnPickupScheduledAt.value) {
+                returnPickupScheduledAt.setCustomValidity('Select the return pickup date and time.');
+                returnPickupScheduledAt.reportValidity();
+                return;
+            }
             returnPickupRider.setCustomValidity('');
+            returnPickupScheduledAt.setCustomValidity('');
             payload.rider_id = Number(returnPickupRider.value);
+            payload.pickup_scheduled_at = returnPickupScheduledAt.value;
         }
 
         const submitButton = document.getElementById('confirmReturnDecision');
